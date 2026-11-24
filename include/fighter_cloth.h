@@ -29,4 +29,8 @@ long AlignUp4(long size);
 void SetAllClothResetFlags(void);
 void ClearAllClothResetFlags(void);
 
+#ifdef TARGET_PC
+void PcRestoreFighterCloth(void);
+#endif
+
 #endif
