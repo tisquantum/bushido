@@ -23,6 +23,12 @@ typedef struct StageTransition {
 extern StageTransition *gPendingTransition;
 #ifdef TARGET_PC
 extern int gVsOpenWorld; /* a VS bout in the castle, its stages joined by the Story portals */
+/* After a crossing in it the portals stay shut for PORTAL_COOLDOWN_FRAMES (the fighter the crossing left behind may
+ * land inside another portal, and without this the two would chain from stage to stage), then until no fighter
+ * stands in one. */
+#define PORTAL_COOLDOWN_FRAMES 150 /* five seconds of the console's frames */
+extern int gPortalCooldown;        /* frames left */
+extern int gPortalDisarmed;        /* shut until the portals are clear */
 #endif
 
 #define STAGE_SPAWN_PAIR_COUNT 4

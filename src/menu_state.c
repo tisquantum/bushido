@@ -431,6 +431,8 @@ void UpdateCharacterSelect(void)
 
 #ifdef TARGET_PC
             gVsOpenWorld = 0;
+            gPortalCooldown = 0;
+            gPortalDisarmed = 0;
             if (PC_EXTRAS && GetSelectedStageIndex() == 8) {
                 stage = 18; /* the extras' ninth row (select_ui.c) */
             } else if (PC_EXTRAS && GetSelectedStageIndex() == 9) {
