@@ -1199,6 +1199,25 @@ static int CheckStageTransition(void)
         gBladeLockState != BLADE_LOCK_NONE) {
         return gCurrentStageId;
     }
+#ifdef TARGET_PC
+    if (gVsOpenWorld) {
+        if (gPortalCooldown > 0) {
+            char text[40];
+            if (PC_LAST_SUBTICK) {
+                gPortalCooldown--;
+            }
+            snprintf(text, sizeof(text), "Portals shut: %d s", (gPortalCooldown + 29) / 30);
+            PcGameHold((PORTAL_COOLDOWN_FRAMES - gPortalCooldown) * 100 / PORTAL_COOLDOWN_FRAMES, text);
+            return gCurrentStageId;
+        }
+        if (gPortalDisarmed) {
+            if (!FindActiveStageTransition()) {
+                gPortalDisarmed = 0;
+            }
+            return gCurrentStageId;
+        }
+    }
+#endif
     p1Action = gFighters[0].action;
     if (p1Action != FIGHTER_ACTION_NEUTRAL && p1Action != FIGHTER_ACTION_CROUCH &&
         p1Action != FIGHTER_ACTION_DOWNED) {
@@ -1211,6 +1230,12 @@ static int CheckStageTransition(void)
     }
     transition = FindActiveStageTransition();
     if (transition != 0) {
+#ifdef TARGET_PC
+        if (gVsOpenWorld) {
+            gPortalCooldown = PORTAL_COOLDOWN_FRAMES;
+            gPortalDisarmed = 1;
+        }
+#endif
         gPendingTransition = transition;
         return transition->stageB;
     }
