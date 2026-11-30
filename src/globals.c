@@ -52,6 +52,8 @@ int gCombatFrameCounter;
 StageTransition *gPendingTransition;
 #ifdef TARGET_PC
 int gVsOpenWorld;
+int gPortalCooldown;
+int gPortalDisarmed;
 #endif
 LightSlot *gActiveLightSlot;
 short gStoryHonorWindowTimer;
