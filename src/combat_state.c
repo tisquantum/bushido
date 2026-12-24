@@ -11,6 +11,7 @@
 #include "substep.h"
 #ifdef TARGET_PC
 #include "pc_gameui.h"
+#include "pc_hill.h"
 #endif
 #include "pad.h"
 #include "stage_ambient_sound.h"
@@ -1040,7 +1041,16 @@ void InitCombatState(void)
     }
 
     if (gPlayMode != PLAY_MODE_STORY && gIsContinueRestart == 0) {
+#ifdef TARGET_PC
+        if (g_pcHill.on) {
+            /* King of the Hill: the king's wounds as their last match left them, the challenger's none */
+            gFighterInjuredRegions[0] = (short)PC_HILL_REGIONS(g_pcHill.kept);
+            gFighterInjuredRegions[1] = 0;
+        }
+        SetFighterInjuryOverlayMask(0, g_pcHill.on ? gFighterInjuredRegions[0] : 0);
+#else
         SetFighterInjuryOverlayMask(0, 0);
+#endif
         SetFighterInjuryOverlayMask(1, 0);
     }
     p1FighterId = gSelectedFighter[0];
@@ -1052,6 +1062,11 @@ void InitCombatState(void)
 
     InitFighterForScene(gCurrentStageId, gPrevStageId, 0, isCpu[0], p1FighterId, gSelectedWeapon[0], 0);
     InitFighterForScene(gCurrentStageId, gPrevStageId, 1, isCpu[1], gSelectedFighter[1], gSelectedWeapon[1], 0);
+#ifdef TARGET_PC
+    if (g_pcHill.on && g_pcHill.kept != 0) {
+        PcHillWoundKing();
+    }
+#endif
     AssignFighterPairSlots();
     stageChanged = gPrevStageId != gCurrentStageId;
     SetPracticeWeaponTextureMode(gPlayMode == PLAY_MODE_PRACTICE);
