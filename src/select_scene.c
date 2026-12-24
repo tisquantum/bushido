@@ -34,6 +34,9 @@
 #include "render.h"
 #include "rot_matrix.h"
 #include "fog.h"
+#ifdef TARGET_PC
+#include "pc_hill.h"
+#endif
 
 typedef enum SelectPhase {
     SELECT_PHASE_CHARACTER = 0,
@@ -633,6 +636,127 @@ static void ApplySelectCancel(void)
     }
 }
 #endif
+#ifdef TARGET_PC
+/* King of the Hill (pc_hill.h). The king is player one, the challenger player two. */
+static int sHillPlaced;     /* the king's kept fighter is on the screen */
+static int sHillLastField;  /* VSync(-1) at the frame before, 0 before the first */
+static int sHillWaited[2];  /* fields each side's pick has been waited on */
+static int sHillAfk;        /* PC_HILL_AFK bits */
+
+static void RestartSlotScript(int slot)
+{
+    gSelectAnimations[slot].script = slot == MENU_ANIM_SLOT_P1 ? gSelectP1Script : gSelectP2Script;
+    gSelectAnimations[slot].duration = 0;
+    gSelectAnimations[slot].timer = 0;
+    gSelectAnimations[slot].step = 0;
+    UpdateMenuAnimScript(slot, gSelectTwoPlayer);
+}
+
+/* The king's kept character and weapon, put under player one's cursors on the match's first frame (player two
+ * moved off that character, which two players can't share). */
+static void PlaceKeptFighter(void)
+{
+    int slot = PC_HILL_CHAR(g_pcHill.kept);
+    int p2Moved = 0;
+
+    if (gSelectCharIndex[1] == slot) {
+        gSelectCharIndex[1] = slot == PLAYABLE_CHARACTER_COUNT - 1 ? slot - 1 : PLAYABLE_CHARACTER_COUNT - 1;
+        p2Moved = 1;
+    }
+    gSelectCharIndex[0] = slot;
+    gSelectWeaponSlotP1 = PC_HILL_WEAPON(g_pcHill.kept);
+    ReloadSelectFighterModels(1, p2Moved);
+    RestartSlotScript(MENU_ANIM_SLOT_P1);
+    if (p2Moved) {
+        RestartSlotScript(MENU_ANIM_SLOT_P2);
+    }
+}
+
+/* Whether the select screen waits on a side's choice: its character, its weapon, and for the challenger the
+ * arena. */
+static int HillWaitsOn(int side)
+{
+    struct MenuAnimState *anim = &gSelectAnimations[side];
+    int hostStep = gSelectAnimations[MENU_ANIM_SLOT_HOST].step;
+
+    switch (gSelectPhase) {
+    case SELECT_PHASE_CHARACTER:
+        return (anim->flags & MENU_ANIM_FLAG_CHAR_CONFIRMED) == 0 && anim->step == SELECT_PLAYER_STEP_WAIT_CHAR;
+    case SELECT_PHASE_WEAPON:
+        return (anim->flags & MENU_ANIM_FLAG_WEAPON_CONFIRMED) == 0 && anim->step == SELECT_PLAYER_STEP_WAIT_WEAPON &&
+               (side == 0 ? hostStep == SELECT_HOST_STEP_WAIT_P1_WEAPON : hostStep >= SELECT_HOST_STEP_WAIT_P1_WEAPON);
+    case SELECT_PHASE_STAGE:
+        return side == 1 && gSelectStageSubState == SELECT_STAGE_NAVIGATE;
+    }
+    return 0;
+}
+
+/* A hill match's select screen, each frame before the inputs are taken: the king's kept fighter chosen for them,
+ * the arena left to the challenger, and the time each side has been waited on. */
+static void UpdateHillSelect(int *p1Move, int *p1Confirm, int *p1Vertical)
+{
+    int now = VSync(-1);
+    int side;
+
+    if (g_pcHill.kept != 0) {
+        if (!sHillPlaced) {
+            sHillPlaced = 1;
+            PlaceKeptFighter();
+        }
+        *p1Move = 0;
+        *p1Confirm = 1; /* taken only where a pick waits for it */
+    }
+    if (gSelectPhase == SELECT_PHASE_STAGE) {
+        *p1Move = 0;
+        *p1Confirm = 0;
+        *p1Vertical = 0;
+    }
+    for (side = 0; side < 2; side++) {
+        if (!HillWaitsOn(side)) {
+            sHillWaited[side] = 0;
+        } else if (sHillLastField != 0 && (sHillWaited[side] += now - sHillLastField) >= PC_HILL_AFK_FIELDS) {
+            sHillAfk |= PC_HILL_AFK(side);
+        }
+    }
+    sHillLastField = now;
+}
+
+static unsigned int HillFighterWord(int side)
+{
+    Fighter *fighter = &gFighters[side];
+    int torso = fighter->torsoWoundCount > 7 ? 7 : fighter->torsoWoundCount;
+    int thigh = fighter->thighWoundCount > 7 ? 7 : fighter->thighWoundCount;
+    int rightArm = fighter->rightArmWoundCount > 7 ? 7 : fighter->rightArmWoundCount;
+
+    return PC_HILL_VALID | (unsigned int)gSelectCharIndex[side] |
+           (unsigned int)(side == 0 ? gSelectWeaponSlotP1 : gSelectWeaponSlotP2) << 3 |
+           (fighter->leftArmIntact ? 0 : PC_HILL_LEFT_ARM_LOST) | (fighter->legsIntact ? 0 : PC_HILL_LEGS_LOST) |
+           (unsigned int)torso << 9 | (unsigned int)thigh << 12 | (unsigned int)rightArm << 15 |
+           (unsigned int)(gFighterInjuredRegions[side] & INJURY_OVERLAY_ALL) << 18;
+}
+
+void PcHillReport(unsigned int out[3])
+{
+    out[0] = (unsigned int)sHillAfk;
+    out[1] = HillFighterWord(0);
+    out[2] = HillFighterWord(1);
+}
+
+void PcHillWoundKing(void)
+{
+    Fighter *king = &gFighters[0];
+    unsigned int kept = (unsigned int)g_pcHill.kept;
+
+    king->leftArmIntact = (kept & PC_HILL_LEFT_ARM_LOST) == 0;
+    king->legsIntact = (kept & PC_HILL_LEGS_LOST) == 0;
+    king->torsoWoundCount = PC_HILL_TORSO(kept);
+    king->thighWoundCount = PC_HILL_THIGH(kept);
+    king->rightArmWoundCount = PC_HILL_RIGHT_ARM(kept);
+    if (!king->legsIntact) {
+        king->pendingAction = FORCED_ACTION_LEG_CRIPPLE; /* down on their knees, as they ended */
+    }
+}
+#endif
 
 /* The Japanese build's stage select moves on the horizontal input alone. */
 #ifdef VERSION_JP
@@ -663,6 +787,9 @@ int UpdateCharacterSelectMenu(int p1Move, int p2Move, int p1Confirm, int p2Confi
     WorldVector rotation;
 
 #ifdef TARGET_PC
+    if (g_pcHill.on) {
+        UpdateHillSelect(&p1Move, &p1Confirm, &p1Vertical);
+    }
     ApplySelectCancel();
 #endif
     /* Advance P1, optional P2, and host showcase animation scripts before phase input. */
