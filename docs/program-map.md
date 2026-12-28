@@ -68,7 +68,7 @@ The game:
 
 Both:
 
-- [What the program holds that play does not reach](findings.md): code nothing reaches, unreferenced disc files and
+- [Preservation findings](findings.md): code nothing reaches, unreferenced disc files and
   tables, rare and conditional behaviour, build differences across the three releases, and how the game was built.
 
 ## Where to find things

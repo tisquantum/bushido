@@ -1,4 +1,4 @@
-# What the program holds that play does not reach
+# Preservation findings
 
 A finding here is a fact about the three shipped executables (Japan `SLPM_860.20`, North America `SCUS_941.80`, Europe `SCES_008.99`) or their retail discs that play does not show or that contradicts what play suggests, proven directly from the decompiled source, its tables, and the retail disc images. Every finding holds for all three builds unless a build is named, and every finding stands on the proof given; some were known to players before this decompilation. Throughout, **no caller** means no call instruction, no address taken, and no table or callback reference in the linked executable, counted over the game's own compiled and assembled routines (984 in North America, `0x80012654`–`0x80064BE0`, and Europe, `0x80012654`–`0x80064FF0`; 1,006 in Japan, `0x800120D4`–`0x800663E8`, listed in `config/bushidoblade/reports/*.json` and ordered by `config/bushidoblade/SCUS.LNK`).
 

@@ -1,4 +1,4 @@
-# The three builds
+# Build history and retail revisions
 
 Each executable prints its version at boot and carries the time it was built (`src/main.c`, `src/movie.c`):
 

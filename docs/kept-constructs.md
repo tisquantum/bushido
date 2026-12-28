@@ -1,4 +1,4 @@
-# Constructs the original's bytes need
+# Kept compiler constructs
 
 The original's code has constructs that plain C would not write. Each one below is in the source
 because the original's bytes need it: written in its plain form, it compiles to different code. The
