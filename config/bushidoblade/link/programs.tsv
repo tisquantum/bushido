@@ -1,0 +1,4 @@
+program	executable	exe_var	command_file	objects_in	headers_in	define	sha256	marker	build	link_id	commons_order	bucket_walk	out_subdir	library_define	format	load_address
+SCUS	SCUS_941.80	SCUS_EXE	config/bushidoblade/SCUS.LNK	src	include	-	3db8eb15607e5f67a5efbf52143e57515bbfbfc3976e1ca6ef9150e67094e264	Sony Computer Entertainment Inc. for North America area	-	-	config/bushidoblade/commons.tsv	1	-	-	psx-exe	-
+SLPM	SLPM_860.20	SLPM_EXE	config/bushidoblade/SCUS.LNK	src	include	VERSION_JP	0164189a870ba87495a3c0010adb85535ae5a798bbd0dd276b88bf24ecc3ceda	Sony Computer Entertainment Inc. for Japan area	-	-	config/bushidoblade/commons.tsv	1	-	-	psx-exe	-
+SCES	SCES_008.99	SCES_EXE	config/bushidoblade/SCUS.LNK	src	include	VERSION_EU	7f9c11d57d08358f8513a0886233ebbcfbcfbda178f7eceb725af70deb2db3ce	Sony Computer Entertainment Inc. for Europe area	-	-	config/bushidoblade/commons.tsv	1	-	-	psx-exe	-

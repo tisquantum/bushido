@@ -1,0 +1,14 @@
+scope	pattern	cc_ref	cc_os	cflags	as_ref	as_os	divide_checks	source_prefix	asflags	cxx_ref	cxx_os	cxx_flags	cxx_pp
+default	*	TOOL:CC1_4	TOOLOS:CC1_4	-O2 -G8	TOOL:AS_5	TOOLOS:AS_5	yes	no	-	-	-	-	-
+library	LIBAPI	TOOL:CC1_6	TOOLOS:CC1_6	-O2 -G0	TOOL:AS_7	TOOLOS:AS_7	yes	no	-	-	-	-	-
+library	LIBC	TOOL:CC1_6	TOOLOS:CC1_6	-O2 -G0	TOOL:AS_7	TOOLOS:AS_7	yes	no	-	-	-	-	-
+library	LIBCARD	TOOL:CC1_6	TOOLOS:CC1_6	-O2 -G0	TOOL:AS_7	TOOLOS:AS_7	yes	no	-	-	-	-	-
+library	LIBCD	TOOL:CC1_6	TOOLOS:CC1_6	-O2 -G0	TOOL:AS_7	TOOLOS:AS_7	yes	no	-	-	-	-	-
+library	LIBCOMB	TOOL:CC1_6	TOOLOS:CC1_6	-O2 -G0	TOOL:AS_7	TOOLOS:AS_7	yes	no	-	-	-	-	-
+library	LIBETC	TOOL:CC1_6	TOOLOS:CC1_6	-O2 -G0	TOOL:AS_7	TOOLOS:AS_7	yes	no	-	-	-	-	-
+library	LIBGPU	TOOL:CC1_4	TOOLOS:CC1_4	-O2 -G0 -fno-builtin	TOOL:AS_8	TOOLOS:AS_8	no	no	-	-	-	-	-
+library	LIBGTE	TOOL:CC1_6	TOOLOS:CC1_6	-O2 -G0	TOOL:AS_7	TOOLOS:AS_7	yes	no	-	-	-	-	-
+library	LIBPRESS	TOOL:CC1_6	TOOLOS:CC1_6	-O2 -G0	TOOL:AS_7	TOOLOS:AS_7	yes	no	-	-	-	-	-
+library	LIBSN	TOOL:CC1_6	TOOLOS:CC1_6	-O2 -G0	TOOL:AS_5	TOOLOS:AS_5	yes	no	-	-	-	-	-
+library	LIBSND	TOOL:CC1_6	TOOLOS:CC1_6	-O2 -G0	TOOL:AS_7	TOOLOS:AS_7	yes	no	-	-	-	-	-
+library	LIBSPU	TOOL:CC1_6	TOOLOS:CC1_6	-O2 -G0	TOOL:AS_7	TOOLOS:AS_7	yes	no	-	-	-	-	-
