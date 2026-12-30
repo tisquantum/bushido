@@ -5,6 +5,7 @@
 #include <libgte.h>
 #include <libetc.h>
 
+#include "substep.h"
 #include "pad.h"
 #include "cd.h"
 #include "game_state.h"
@@ -36,7 +37,10 @@ void InitOpeningState(void)
 void UpdateOpeningState(void)
 {
     gDisplayPresentEnabled = 1;
-    if (++gStateFrameTimer == OPENING_STREAM_RELEASE_FRAME) {
+    /* Count console frames, not substeps: the opening script advances per frame
+     * (opening_demo.c), so releasing per tick let the music in ticks-times early
+     * at high tick rates (over the Squaresoft logo instead of the fade-in). */
+    if (PC_LAST_SUBTICK && ++gStateFrameTimer == OPENING_STREAM_RELEASE_FRAME) {
         ReleaseHeldCdStream();
     }
     if (UpdateOpeningDemo() == 0) {
