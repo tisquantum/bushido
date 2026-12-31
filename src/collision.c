@@ -21,6 +21,9 @@
 #include "subweapon.h"
 #include "globals.h"
 #include "fighter_hit_sphere.h"
+#ifdef TARGET_PC
+#include "pc_rules.h"
+#endif
 
 #define CLASH_MIN_ACTIVE_FRAMES        4
 #define BLADE_LOCK_MAX_GROUND_DIFF     1000
@@ -82,6 +85,12 @@ static int CheckWeaponWallStrike(int side)
         gPlayMode == PLAY_MODE_SLASH || gCurrentStageId == STAGE_ID_PULSING_RED_LIGHT) {
         return -1;
     }
+
+#ifdef TARGET_PC
+    if (PC_ARENAS && gCurrentStageId == STAGE_ID_SLASH) {
+        return -1; /* the dojo as an arena of VS mode, as in Slash mode */
+    }
+#endif
 
     height = QueryFloorHeight(points[side][1].x, points[side][1].y, points[side][1].z);
     if (height == FLOOR_QUERY_MISS) {

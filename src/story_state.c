@@ -204,6 +204,14 @@ void InitStoryCutsceneState(void)
     ClearEffectPool();
     InitStageSnowIfEnabled();
     LoadDialogueSoundBank();
+#ifdef TARGET_PC
+    /* The scenes' poses are made for the story costumes' bones: a fighter in the VS costume (PC_COSTUMES) wears
+     * the story one for the scene. The bout loads its own again. */
+    if (PC_COSTUMES && gFighters[0].fighterId >= 0 && gFighters[0].fighterId < PLAYABLE_CHARACTER_COUNT) {
+        LoadMatchFighters(gFighters[0].fighterId + PLAYABLE_CHARACTER_COUNT, gFighters[1].fighterId,
+                          gFighters[0].weaponId, gFighters[1].weaponId);
+    }
+#endif
     InitStoryCutscene(gStoryBoutIndex - 1, gSelectedFighter[0] % PLAYABLE_CHARACTER_COUNT, DYNAMIC_LOAD_BUFFER);
     StartStageAmbientSounds();
     gStoryCutsceneVoiceIndex = 0;

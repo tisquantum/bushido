@@ -18,6 +18,34 @@
 #include "fighter_skeleton.h"
 #include "asset_load.h"
 #include "tim.h"
+#ifdef TARGET_PC
+#include "pc_rules.h"
+
+/* The bosses on the select screen (PC_BOSSES) before they hold their weapons: Kindachi, Hongou, Katze and Hanzaki
+ * have no open right hand, so theirs is the left one's mesh (select_scene.c), turned half round its fingers' axis to
+ * face the right way, with the left hand's shadow. */
+#define BOSS_LEFT_HAND_SHADOW_MESH 7
+static int TurnBossHand(int side, int mode, SceneNode *joints)
+{
+    static const signed char leftHands[4] = { 10, 11, 14, 3 };
+    MATRIX *hand = &joints[FIGHTER_JOINT_RIGHT_HAND].worldMatrix;
+    int boss;
+    int row;
+
+    if (!PC_BOSSES || mode != FIGHTER_POSE_MODE_MENU_SHOWCASE || side > 1) {
+        return 0;
+    }
+    boss = GetFighterCharacterId(side) - 12;
+    if ((unsigned int)boss >= 4 || joints[FIGHTER_JOINT_RIGHT_HAND].meshIndex != leftHands[boss]) {
+        return 0;
+    }
+    for (row = 0; row < 3; row++) {
+        hand->m[row][0] = (short)-hand->m[row][0];
+        hand->m[row][2] = (short)-hand->m[row][2];
+    }
+    return 1;
+}
+#endif
 #include "scene.h"
 #include "opening_demo.h"
 #include "stage_moat.h"
@@ -157,6 +185,15 @@ void UpdateAndEnqueueFighterPose(int side, int mode, long *position,
         UpdateNodeWorldMatrix(&joints[i]);
         ++i;
     } while (i < FIGHTER_JOINT_COUNT);
+#ifdef TARGET_PC
+    if (TurnBossHand(side, mode, joints)) {
+        for (node = gFighterShadows[side]; node->meshIndex != SCENE_MESH_NONE; ++node) {
+            if (node->parent == &joints[FIGHTER_JOINT_RIGHT_HAND]) {
+                node->meshIndex = BOSS_LEFT_HAND_SHADOW_MESH;
+            }
+        }
+    }
+#endif
 
     i = 0;
     skinMatrices[0] = &joints[5].worldMatrix;

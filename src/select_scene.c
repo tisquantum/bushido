@@ -35,7 +35,11 @@
 #include "rot_matrix.h"
 #include "fog.h"
 #ifdef TARGET_PC
+#include "combat_state.h"
+#include "pc_art.h"
 #include "pc_hill.h"
+#include "pc_rules.h"
+#include <string.h>
 #endif
 
 typedef enum SelectPhase {
@@ -168,6 +172,242 @@ static struct SceneNode gSelectWeaponShadows[2];
 static int gDefaultSelection[2][2]; /* only [0] is used */
 static struct MenuAnimState gSelectAnimations[MENU_ANIM_SLOT_COUNT];
 
+#ifdef TARGET_PC
+extern short gSelectSlotToCharacter[];
+
+/* -- the opposite costumes (PC_COSTUMES) --------------------------------------------------------------- */
+
+/* Each side's characters toggled to the costume the screen doesn't start with. */
+static int sOtherCostume[2][PLAYABLE_CHARACTER_COUNT];
+static int sLastToggler[PLAYABLE_CHARACTER_COUNT]; /* the side whose costume a shared portrait shows */
+
+static int WearsOtherCostume(int side, int characterId)
+{
+    return PC_COSTUMES && (unsigned int)side < 2 && (unsigned int)characterId < PLAYABLE_CHARACTER_COUNT &&
+           sOtherCostume[side][characterId];
+}
+
+int SelectFighterModelId(int side, int characterId, int costumeBank)
+{
+    if ((unsigned int)characterId >= PLAYABLE_CHARACTER_COUNT && PC_BOSSES) {
+        return characterId;
+    }
+    return characterId + (costumeBank ^ WearsOtherCostume(side, characterId)) * PLAYABLE_CHARACTER_COUNT;
+}
+
+/* -- the bosses on VS's select screen (PC_BOSSES) ------------------------------------------------------- */
+
+#define SELECT_ROW_SLOTS        6
+#define SELECT_SLOT_BOSS_LAST   11 /* Katze and the five bosses are the second row */
+#define FIRST_BOSS_ID           12
+#define BOSS_COUNT              6
+#define SELECT_HAS_BOSSES (PC_BOSSES && gSelectGameMode == SELECT_MODE_VS_KATZE)
+
+typedef struct BossSelectInfo {
+    short weaponMesh; /* its own model's: the weapon with the hand that holds it */
+    short rightHand;  /* an open hand for it to show before it is chosen; SCENE_MESH_NONE, the archive's other one */
+    short leftHand;
+    short clipSet;    /* the playable character whose showcase poses it takes */
+} BossSelectInfo;
+
+static const BossSelectInfo sBosses[BOSS_COUNT] = {
+    { 16, 10, 10, 5 },             /* 12 Kindachi */
+    { 12, 11, 11, 4 },             /* 13 Hongou */
+    { 15, 14, 14, 2 },             /* 14 Katze */
+    { 4, 3, 3, 0 },                /* 15 Hanzaki */
+    { 9, SCENE_MESH_NONE, 8, 4 },  /* 16 Sazanka */
+    { 5, SCENE_MESH_NONE, 4, 0 },  /* 17 Tsubame */
+};
+
+/* A side's boss, or NULL when it is on a playable character. */
+static const BossSelectInfo *SelectedBoss(int side)
+{
+    int slot = gSelectCharIndex[side];
+
+    if (!SELECT_HAS_BOSSES || slot < SELECT_ROW_SLOTS || slot > SELECT_SLOT_BOSS_LAST) {
+        return NULL;
+    }
+    return &sBosses[gSelectSlotToCharacter[slot] - FIRST_BOSS_ID];
+}
+
+static int BossMeshLoaded(int side, int mesh)
+{
+    int modelSlot = side + MODEL_SLOT_P1_FIGHTER;
+
+    return gModelTables[modelSlot] != 0 && (unsigned int)mesh < (unsigned int)gModelTableCounts[modelSlot] &&
+           gModelTables[modelSlot][mesh] != 0;
+}
+
+/* The boss's icons, which the disc doesn't have: a plain figure on the boss's colour, and a blank plate. 4-bit
+ * pixels, four to a word; colour 0 is transparent. An art pack's (pc_art.h) are shown instead when there is one. */
+static unsigned short sBossPortraits[BOSS_COUNT][21 * 28];
+static unsigned short sBossBadges[BOSS_COUNT][10 * 32];
+static unsigned short sBossPortraitsLarge[BOSS_COUNT][21 * 46]; /* CHAR_SELECT_LAYOUT_MODE2's */
+static unsigned short sBossBadgesLarge[BOSS_COUNT][10 * 54];
+static unsigned short sBossPortraitCluts[BOSS_COUNT][16];
+static unsigned short sBossBadgeCluts[BOSS_COUNT][16];
+
+/* What the icons and the bosses' own colours are drawn over in video memory, as the disc's pictures left it: the
+ * weapon cards, the stage names' and the arena screen's border. */
+static unsigned short sUnderBossIcons[128 * 146];
+static unsigned short sUnderBossCluts[16 * 12];
+static unsigned short sUnderBossColours[64 * 2];
+
+static void MoveImage16(int x, int y, int w, int h, unsigned short *pixels, int store)
+{
+    RECT rect;
+
+    rect.x = (short)x;
+    rect.y = (short)y;
+    rect.w = (short)w;
+    rect.h = (short)h;
+    if (store) {
+        StoreImage(&rect, (u_long *)pixels);
+    } else {
+        LoadImage(&rect, (u_long *)pixels);
+    }
+}
+
+static void DrawBossIcon(unsigned short *pixels, int words, int height, int plate)
+{
+    int width = words * 4;
+    int x;
+    int y;
+
+    for (y = 0; y < height; y++) {
+        for (x = 0; x < width; x++) {
+            int shade = plate ? 7 : 5 + 4 * y / height;
+            if (plate) {
+                if (x < 2 || y < 2 || x >= width - 2 || y >= height - 2) {
+                    shade = 13;
+                }
+            } else {
+                /* a head and shoulders, in hundredths of the icon */
+                int dx = (x * 2 + 1 - width) * 50 / width;
+                int head = y * 100 / height - 38;
+                int body = y * 100 / height - 105;
+                if (dx * dx * 6 + head * head < 26 * 26 || dx * dx * 3 + body * body < 42 * 42) {
+                    shade = 14;
+                }
+            }
+            if ((x & 3) == 0) {
+                pixels[y * words + x / 4] = 0;
+            }
+            pixels[y * words + x / 4] |= shade << ((x & 3) * 4);
+        }
+    }
+}
+
+static void PrepareBossIcons(void)
+{
+    static const unsigned char tints[BOSS_COUNT][3] = {
+        { 30, 26, 10 }, { 30, 12, 14 }, { 16, 24, 31 }, { 20, 24, 16 }, { 10, 14, 31 }, { 31, 18, 6 },
+    };
+    int i;
+    int shade;
+
+    MoveImage16(704, 256, 128, 146, sUnderBossIcons, 1);
+    MoveImage16(1008, 348, 16, 12, sUnderBossCluts, 1);
+    MoveImage16(960, 200, 64, 2, sUnderBossColours, 1);
+    for (i = 0; i < BOSS_COUNT; i++) {
+        DrawBossIcon(sBossPortraits[i], 21, 28, 0);
+        DrawBossIcon(sBossBadges[i], 10, 32, 1);
+        DrawBossIcon(sBossPortraitsLarge[i], 21, 46, 0);
+        DrawBossIcon(sBossBadgesLarge[i], 10, 54, 1);
+        sBossPortraitCluts[i][0] = sBossBadgeCluts[i][0] = 0;
+        for (shade = 1; shade < 16; shade++) {
+            int light = 16 - shade;
+            sBossPortraitCluts[i][shade] = sBossBadgeCluts[i][shade] =
+                (tints[i][0] * light / 15) | (tints[i][1] * light / 15) << 5 | (tints[i][2] * light / 15) << 10 | 0x8000;
+        }
+    }
+}
+
+/* The art pack's picture when the player has it, else the one drawn here. */
+static unsigned short *BossArt(const char *name, unsigned short *drawn, int words, int i)
+{
+    const unsigned short *art = PcArt(name, BOSS_COUNT * words * 2);
+
+    return (unsigned short *)(art ? art : drawn) + i * words;
+}
+
+static void UploadBossIcons(void)
+{
+    int i;
+
+    for (i = 0; i < BOSS_COUNT; i++) {
+        int column = (i % 3) * 21;
+        MoveImage16(704 + column, 256 + (i / 3) * 28, 21, 28, BossArt("boss_portraits", sBossPortraits[0], 21 * 28, i), 0);
+        MoveImage16(704 + i * 10, 312, 10, 32, BossArt("boss_badges", sBossBadges[0], 10 * 32, i), 0);
+        MoveImage16(768 + column, 256 + (i / 3) * 46, 21, 46,
+                    BossArt("boss_portraits_large", sBossPortraitsLarge[0], 21 * 46, i), 0);
+        MoveImage16(768 + i * 10, 348, 10, 54, BossArt("boss_badges_large", sBossBadgesLarge[0], 10 * 54, i), 0);
+        MoveImage16(1008, 348 + i, 16, 1, BossArt("boss_portrait_cluts", sBossPortraitCluts[0], 16, i), 0);
+        MoveImage16(1008, 354 + i, 16, 1, BossArt("boss_badge_cluts", sBossBadgeCluts[0], 16, i), 0);
+    }
+    DrawSync(0);
+}
+
+/* The characters are chosen: the weapon cards and the arena screen's border back where the icons were. */
+static void TakeBossIconsAway(void)
+{
+    MoveImage16(704, 256, 128, 146, sUnderBossIcons, 0);
+    MoveImage16(1008, 348, 16, 12, sUnderBossCluts, 0);
+    DrawSync(0);
+}
+
+/* -- the custom portraits (g_customPortraits) ------------------------------------------------------------ */
+
+/* An art pack's portraits and name plates over the disc's, whose places and colours they take. A portrait follows
+ * the costume: the story costume's is the pack's, the VS costume's the disc's (kept here from its upload). Shown,
+ * never part of the simulation: two players online may see different ones. */
+static unsigned short sDiscPortraits[6][21 * 46];
+static unsigned short sDiscPortraitCluts[6][16];
+static unsigned short sDiscBadges[6][10 * 54];
+static unsigned short sDiscBadgeCluts[6][16];
+static int sPortraitsShown; /* what is up, as ShowPortraits' bits below; -1, not looked at since the disc's upload */
+
+static void ShowPortraits(void)
+{
+    const unsigned short *portraits = PcArt("portraits", sizeof(sDiscPortraits));
+    const unsigned short *portraitCluts = PcArt("portrait_cluts", sizeof(sDiscPortraitCluts));
+    const unsigned short *badges = PcArt("badges", sizeof(sDiscBadges));
+    const unsigned short *badgeCluts = PcArt("badge_cluts", sizeof(sDiscBadgeCluts));
+    int store;
+    int show = 0;
+    int i;
+
+    if (portraits == NULL || portraitCluts == NULL || badges == NULL || badgeCluts == NULL) {
+        return;
+    }
+    if (g_customPortraits) {
+        show = 0x40; /* the plates */
+        for (i = 0; i < 6; i++) {
+            int characterId = gSelectSlotToCharacter[i];
+            show |= (gSelectCostumeBank ^ WearsOtherCostume(sLastToggler[characterId], characterId)) << i;
+        }
+    }
+    if (show == sPortraitsShown) {
+        return;
+    }
+    for (store = sPortraitsShown < 0; store >= 0; store--) {
+        for (i = 0; i < 6; i++) {
+            int custom = !store && (show >> i & 1);
+            int plate = !store && show != 0;
+            MoveImage16(896 + (i % 3) * 21, 256 + (i / 3) * 46, 21, 46,
+                        custom ? (unsigned short *)portraits + i * (21 * 46) : sDiscPortraits[i], store);
+            MoveImage16(1008, 128 + i, 16, 1, custom ? (unsigned short *)portraitCluts + i * 16 : sDiscPortraitCluts[i],
+                        store);
+            MoveImage16(896 + i * 10, 348, 10, 54, plate ? (unsigned short *)badges + i * (10 * 54) : sDiscBadges[i],
+                        store);
+            MoveImage16(1008, 134 + i, 16, 1, plate ? (unsigned short *)badgeCluts + i * 16 : sDiscBadgeCluts[i], store);
+        }
+    }
+    DrawSync(0);
+    sPortraitsShown = show;
+}
+#endif
+
 char *InitCharacterSelectScene(int costumeLayout, int selectMode, char *mainCursor, struct SceneNode *workBuffer)
 {
     char *mainBase;
@@ -183,6 +423,10 @@ char *InitCharacterSelectScene(int costumeLayout, int selectMode, char *mainCurs
     int defaultWeaponSlot;
     unsigned long *poseStream;
 
+#ifdef TARGET_PC
+    memset(sOtherCostume, 0, sizeof(sOtherCostume));
+    memset(sLastToggler, 0, sizeof(sLastToggler));
+#endif
     gSelectAuxParts = workBuffer;
     gSelectAuxShadows = workBuffer + SELECT_AUX_PART_COUNT;
     gSelectAuxMatrixTable = (MATRIX **)(workBuffer + SELECT_AUX_PART_COUNT * 2);
@@ -199,6 +443,13 @@ char *InitCharacterSelectScene(int costumeLayout, int selectMode, char *mainCurs
     LoadTimGroup((unsigned short *)(mainCursor + firstTimOffset), 0);
     LoadTimGroup((unsigned short *)(mainCursor + ((SelectTimArchiveHeader *)mainCursor)->uiTimOffsets[1]), 0);
     LoadTimGroup((unsigned short *)(mainCursor + ((SelectTimArchiveHeader *)mainCursor)->uiTimOffsets[2]), 0);
+#ifdef TARGET_PC
+    sPortraitsShown = -1;
+    ShowPortraits();
+    if (PC_BOSSES && selectMode == SELECT_MODE_VS_KATZE) {
+        PrepareBossIcons();
+    }
+#endif
     mainCursor += ((SelectTimArchiveHeader *)mainCursor)->uiTimOffsets[0];
     DrawSync(0);
     mainCursor = (char *)LoadSelectAuxModel((unsigned int *)mainCursor);
@@ -324,6 +575,9 @@ int UpdateCharacterSelectFrame(int p1Move, int p2Move, int p1Confirm, int p2Conf
 #endif
     SubmitSceneDisplayList();
     SubmitMenuGradientBackdrop();
+#ifdef TARGET_PC
+    ShowPortraits();
+#endif
     packetStart = GetAuxGpuPacketBuffer(gFrameCounter & 1);
     packetEnd = gPacketCursor;
     highWater = gSelectPeakPacketBytes;
@@ -348,7 +602,12 @@ static void SelectSceneNoOp(void)
 {
 }
 
+#ifdef TARGET_PC
+/* Then the bosses (PC_BOSSES): Sazanka, Tsubame, Hanzaki, Hongou and Kindachi. */
+short gSelectSlotToCharacter[SELECT_SLOT_BOSS_LAST + 1] = { 4, 3, 1, 2, 5, 0, 14, 16, 17, 15, 13, 12 };
+#else
 short gSelectSlotToCharacter[8] = { 4, 3, 1, 2, 5, 0, 14, 0 }; /* indexed 0 to 6: nothing reads the last entry */
+#endif
 
 short gSelectSlotToWeapon[10] = {
     WEAPON_ID_KATANA, WEAPON_ID_RAPIER, WEAPON_ID_NAGINATA, WEAPON_ID_SLEDGEHAMMER,
@@ -491,6 +750,11 @@ void ResetCharacterSelectState(int twoPlayer)
     gCameraNode.rotation.vy = 0;
     gCameraNode.rotation.vz = 0;
     gSelectPhase = SELECT_PHASE_CHARACTER;
+#ifdef TARGET_PC
+    if (SELECT_HAS_BOSSES) {
+        UploadBossIcons();
+    }
+#endif
     do {
         menuAnim = &gSelectAnimations[slot];
         if (slot == MENU_ANIM_SLOT_P1 && gSelectInitCount > 0) {
@@ -586,6 +850,9 @@ static void TakeBackCharacter(int slot)
     struct MenuAnimState *anim = &gSelectAnimations[slot];
 
     anim->flags &= ~MENU_ANIM_FLAG_CHAR_CONFIRMED;
+    if (SELECT_HAS_BOSSES) {
+        anim->flags &= ~(MENU_ANIM_FLAG_WEAPON_CONFIRMED | MENU_ANIM_FLAG_P2_WEAPON_CUE); /* a boss's come together */
+    }
     anim->script = slot == MENU_ANIM_SLOT_P1 ? gSelectP1Script : gSelectP2Script;
     anim->duration = 0;
     anim->timer = 0;
@@ -596,7 +863,7 @@ static void TakeBackCharacter(int slot)
 
 /* The console has no way back a choice. Cancel takes a confirmed character back for its player; while the
  * weapons are being chosen it starts the scene over, with the cursors where they were. Not once a weapon is
- * confirmed: the scene is on its way to the stage. */
+ * confirmed: the scene is on its way to the stage. (A boss's weapon is confirmed with it, and isn't yet.) */
 static void ApplySelectCancel(void)
 {
     struct MenuAnimState *p1 = &gSelectAnimations[MENU_ANIM_SLOT_P1];
@@ -607,7 +874,8 @@ static void ApplySelectCancel(void)
     if (!p1Cancel && !p2Cancel) {
         return;
     }
-    if (((p1->flags | p2->flags) & MENU_ANIM_FLAG_WEAPON_CONFIRMED) != 0) {
+    if (((p1->flags | p2->flags) & MENU_ANIM_FLAG_WEAPON_CONFIRMED) != 0 &&
+        !(SELECT_HAS_BOSSES && gSelectPhase == SELECT_PHASE_CHARACTER)) {
         return;
     }
     if (gSelectPhase == SELECT_PHASE_WEAPON) {
@@ -659,6 +927,9 @@ static void PlaceKeptFighter(void)
     int slot = PC_HILL_CHAR(g_pcHill.kept);
     int p2Moved = 0;
 
+    if ((g_pcHill.kept & PC_HILL_OTHER_COSTUME) != 0 && slot < PLAYABLE_CHARACTER_COUNT) {
+        sOtherCostume[0][gSelectSlotToCharacter[slot]] = 1;
+    }
     if (gSelectCharIndex[1] == slot) {
         gSelectCharIndex[1] = slot == PLAYABLE_CHARACTER_COUNT - 1 ? slot - 1 : PLAYABLE_CHARACTER_COUNT - 1;
         p2Moved = 1;
@@ -728,7 +999,8 @@ static unsigned int HillFighterWord(int side)
     int thigh = fighter->thighWoundCount > 7 ? 7 : fighter->thighWoundCount;
     int rightArm = fighter->rightArmWoundCount > 7 ? 7 : fighter->rightArmWoundCount;
 
-    return PC_HILL_VALID | (unsigned int)gSelectCharIndex[side] |
+    return PC_HILL_VALID | PC_HILL_CHAR_WORD(gSelectCharIndex[side]) |
+           (WearsOtherCostume(side, gSelectSlotToCharacter[gSelectCharIndex[side]]) ? PC_HILL_OTHER_COSTUME : 0) |
            (unsigned int)(side == 0 ? gSelectWeaponSlotP1 : gSelectWeaponSlotP2) << 3 |
            (fighter->leftArmIntact ? 0 : PC_HILL_LEFT_ARM_LOST) | (fighter->legsIntact ? 0 : PC_HILL_LEGS_LOST) |
            (unsigned int)torso << 9 | (unsigned int)thigh << 12 | (unsigned int)rightArm << 15 |
@@ -754,6 +1026,78 @@ void PcHillWoundKing(void)
     king->rightArmWoundCount = PC_HILL_RIGHT_ARM(kept);
     if (!king->legsIntact) {
         king->pendingAction = FORCED_ACTION_LEG_CRIPPLE; /* down on their knees, as they ended */
+    }
+}
+#endif
+
+#ifdef TARGET_PC
+/* The two rows of the select screen with the bosses: left and right go round a row, up and down cross to the other.
+ * A step onto the other side's fighter goes one further along the row, or isn't taken across. Returns whether the
+ * cursor moved. */
+static int StepBossCursor(int side, int horizontal, int vertical)
+{
+    int slot = gSelectCharIndex[side];
+    int other = gSelectCharIndex[1 - side];
+    int row = slot < SELECT_ROW_SLOTS ? 0 : SELECT_ROW_SLOTS;
+    int column = slot - row;
+
+    if (vertical != 0) {
+        slot = SELECT_ROW_SLOTS - row + column;
+        if (slot == other) {
+            return 0;
+        }
+    } else if (horizontal != 0) {
+        do {
+            column = (column + horizontal + SELECT_ROW_SLOTS) % SELECT_ROW_SLOTS;
+            slot = row + column;
+        } while (slot == other);
+    } else {
+        return 0;
+    }
+    gSelectCharIndex[side] = slot;
+    return 1;
+}
+
+/* A boss is chosen with its own weapon: no card to pick, and none handed over. */
+static void ConfirmBossWeapon(int side)
+{
+    struct MenuAnimState *anim = &gSelectAnimations[side];
+    int characterId;
+    int weaponId;
+    int slot;
+
+    if (SelectedBoss(side) == NULL ||
+        (anim->flags & (MENU_ANIM_FLAG_CHAR_CONFIRMED | MENU_ANIM_FLAG_WEAPON_CONFIRMED)) !=
+            MENU_ANIM_FLAG_CHAR_CONFIRMED) {
+        return;
+    }
+    characterId = gSelectSlotToCharacter[gSelectCharIndex[side]];
+    weaponId = gBossDefaultWeapons[characterId - FIRST_BOSS_ID];
+    if (weaponId == WEAPON_ID_BOUT6_BOSS) {
+        weaponId = WEAPON_ID_NAGINATA; /* Sazanka's has no card; the bout gives a boss its own anyway */
+    }
+    for (slot = SELECT_WEAPON_SLOT_COUNT; slot > 0 && gSelectSlotToWeapon[slot] != weaponId; slot--) {
+    }
+    anim->flags |= MENU_ANIM_FLAG_WEAPON_CONFIRMED;
+    if (side == 0) {
+        gSelectWeaponSlotP1 = slot;
+    } else {
+        anim->flags |= MENU_ANIM_FLAG_P2_WEAPON_CUE;
+        gSelectWeaponSlotP2 = slot;
+    }
+}
+
+/* A boss's right hand is part of its weapon's mesh: shown once it is chosen, an open hand before. */
+static void HoldBossWeapon(int side)
+{
+    const BossSelectInfo *boss = SelectedBoss(side);
+    struct SceneNode *hand;
+
+    if (boss != NULL && (gSelectAnimations[side].flags & MENU_ANIM_FLAG_WEAPON_CONFIRMED) != 0 &&
+        BossMeshLoaded(side, boss->weaponMesh)) {
+        hand = &gSelectFighterParts[side][FIGHTER_NODE_RIGHT_HAND];
+        hand->modelSlot = side + MODEL_SLOT_P1_FIGHTER;
+        hand->meshIndex = boss->weaponMesh;
     }
 }
 #endif
@@ -849,6 +1193,14 @@ int UpdateCharacterSelectMenu(int p1Move, int p2Move, int p1Confirm, int p2Confi
             p2Dir = 0;
             p2Confirm = 0;
         }
+#ifdef TARGET_PC
+        if (SELECT_HAS_BOSSES) {
+            p1Dir = StepBossCursor(0, p1Dir, (gSelectAnimations[MENU_ANIM_SLOT_P1].flags &
+                                              MENU_ANIM_FLAG_CHAR_CONFIRMED) == 0 ? p1Vertical : 0);
+            p2Dir = StepBossCursor(1, p2Dir, (gSelectAnimations[MENU_ANIM_SLOT_P2].flags &
+                                              MENU_ANIM_FLAG_CHAR_CONFIRMED) == 0 ? p2Vertical : 0);
+        } else {
+#endif
         if (gSelectGameMode == SELECT_MODE_VS_KATZE) {
             menuValue = SELECT_SLOT_KATZE;
         } else {
@@ -891,6 +1243,9 @@ int UpdateCharacterSelectMenu(int p1Move, int p2Move, int p1Confirm, int p2Confi
                 }
             }
         }
+#ifdef TARGET_PC
+        }
+#endif
         if (p1Dir != 0 || p2Dir != 0) {
             ReloadSelectFighterModels(p1Dir, p2Dir);
             if (p1Dir != 0) {
@@ -1051,6 +1406,11 @@ int UpdateCharacterSelectMenu(int p1Move, int p2Move, int p1Confirm, int p2Confi
             }
         } while (gSelectTwoPlayer >= ++player);
     }
+#ifdef TARGET_PC
+    ConfirmBossWeapon(0);
+    ConfirmBossWeapon(1);
+    if (!SELECT_HAS_BOSSES)
+#endif
     if (gSelectGameMode == SELECT_MODE_VS_KATZE) {
         if (gSelectCharIndex[0] == SELECT_SLOT_KATZE) {
             if ((gSelectAnimations[MENU_ANIM_SLOT_P1].flags &
@@ -1076,9 +1436,19 @@ int UpdateCharacterSelectMenu(int p1Move, int p2Move, int p1Confirm, int p2Confi
     if (gSelectTwoPlayer != 0) {
         if ((gSelectAnimations[MENU_ANIM_SLOT_HOST].flags & MENU_ANIM_HOST_CHARS_CONFIRMED) == 0 &&
             gSelectAnimations[MENU_ANIM_SLOT_P1].step >= SELECT_PLAYER_STEP_WAIT_WEAPON &&
+#ifdef TARGET_PC
+            (gSelectAnimations[MENU_ANIM_SLOT_P2].step == SELECT_PLAYER_STEP_WAIT_WEAPON ||
+             (SELECT_HAS_BOSSES && gSelectAnimations[MENU_ANIM_SLOT_P2].step > SELECT_PLAYER_STEP_WAIT_WEAPON))) {
+#else
             gSelectAnimations[MENU_ANIM_SLOT_P2].step == SELECT_PLAYER_STEP_WAIT_WEAPON) {
+#endif
             gSelectAnimations[MENU_ANIM_SLOT_HOST].flags |= MENU_ANIM_HOST_CHARS_CONFIRMED;
             gSelectPhase = SELECT_PHASE_WEAPON;
+#ifdef TARGET_PC
+            if (SELECT_HAS_BOSSES) {
+                TakeBossIconsAway();
+            }
+#endif
             if (gSelectWeaponSlotP1 == SELECT_WEAPON_SLOT_KATZE || gSelectWeaponSlotP2 == SELECT_WEAPON_SLOT_KATZE) {
                 LoadTimGroup(gSelectKatzeTimGroup, 0);
             }
@@ -1132,6 +1502,14 @@ int UpdateCharacterSelectMenu(int p1Move, int p2Move, int p1Confirm, int p2Confi
     gCameraNode.localMatrix.t[0] = -gSelectCameraTrack[keyIndex].x;
     gCameraNode.localMatrix.t[1] = gSelectCameraTrack[keyIndex].y;
     gCameraNode.localMatrix.t[2] = -gSelectCameraTrack[keyIndex].z;
+#ifdef TARGET_PC
+    if (CharSelectLayoutMode() == CHAR_SELECT_LAYOUT_MODE2 && gSelectPhase != SELECT_PHASE_STAGE) {
+        /* room for the two rows of icons: the figures seen from 1.3 times as far */
+        gCameraNode.localMatrix.t[0] = gCameraNode.localMatrix.t[0] * 13 / 10;
+        gCameraNode.localMatrix.t[1] = gCameraNode.localMatrix.t[1] * 13 / 10;
+        gCameraNode.localMatrix.t[2] = gCameraNode.localMatrix.t[2] * 13 / 10;
+    }
+#endif
     gCameraNode.rotation.vx = gSelectCameraTrack[keyIndex].rotX;
     gCameraNode.rotation.vy = gSelectCameraTrack[keyIndex].rotY + ANGLE_HALF;
     gCameraNode.rotation.vz = gSelectCameraTrack[keyIndex].rotZ;
@@ -1173,6 +1551,11 @@ int UpdateCharacterSelectMenu(int p1Move, int p2Move, int p1Confirm, int p2Confi
         if (gSelectAnimations[MENU_ANIM_SLOT_P2].clipIndex == SELECT_CLIP_P2_TAKE_WEAPON) {
             advance = 1;
         }
+#ifdef TARGET_PC
+        if (SelectedBoss(1) != NULL && gSelectAnimations[MENU_ANIM_SLOT_P2].step >= SELECT_P2_STEP_WAIT_HOST) {
+            advance = 1; /* takes none */
+        }
+#endif
         break;
     case SELECT_CAM_2P_OUTRO_WAIT:
         if (gSelectAnimations[MENU_ANIM_SLOT_HOST].clipIndex == SELECT_CLIP_HOST_2P_OUTRO) {
@@ -1210,12 +1593,22 @@ int UpdateCharacterSelectMenu(int p1Move, int p2Move, int p1Confirm, int p2Confi
     RebuildLightDirectionMatrix(&gLightSlots[LIGHT_SLOT_P1]);
     RebuildLightDirectionMatrix(&gLightSlots[LIGHT_SLOT_P2]);
     if (gSelectPhase < SELECT_PHASE_STAGE) {
+#ifdef TARGET_PC
+        HoldBossWeapon(0);
+        HoldBossWeapon(1);
+        if (SELECT_HAS_BOSSES || gSelectCharIndex[0] != SELECT_SLOT_KATZE) {
+#else
         if (gSelectCharIndex[0] != SELECT_SLOT_KATZE) {
+#endif
             UpdateAndEnqueueFighterPose(MENU_ANIM_SLOT_P1, FIGHTER_POSE_MODE_MENU_SHOWCASE, &position.vx,
                                         (PoseAngles *)&rotation, 0, 0);
         }
         if (gSelectTwoPlayer != 0) {
+#ifdef TARGET_PC
+            if (gSelectCharIndex[1] != -1 && (SELECT_HAS_BOSSES || gSelectCharIndex[1] != SELECT_SLOT_KATZE)) {
+#else
             if (gSelectCharIndex[1] != -1 && gSelectCharIndex[1] != SELECT_SLOT_KATZE) {
+#endif
                 UpdateAndEnqueueFighterPose(MENU_ANIM_SLOT_P2, FIGHTER_POSE_MODE_MENU_SHOWCASE, &position.vx,
                                             (PoseAngles *)&rotation, 0, 0);
             }
@@ -1288,6 +1681,11 @@ int UpdateCharacterSelectMenu(int p1Move, int p2Move, int p1Confirm, int p2Confi
                 weaponNode->parent = hand;
                 break;
             }
+#ifdef TARGET_PC
+            if (SelectedBoss(player) != NULL) {
+                shown = 0;
+            }
+#endif
             if (shown != 0) {
                 weaponNode->matrixState = SCENE_MATRIX_DIRTY;
                 UpdateNodeWorldMatrix(weaponNode);
@@ -1348,6 +1746,12 @@ int UpdateCharacterSelectMenu(int p1Move, int p2Move, int p1Confirm, int p2Confi
         break;
     case SELECT_PHASE_STAGE:
         UpdateAndDrawScreenFade();
+#ifdef TARGET_PC
+        if (SELECT_HAS_BOSSES) {
+            MoveImage16(960, 200, 64, 2, sUnderBossColours, 0); /* the arena names' colours, which a boss's cover */
+            DrawSync(0);
+        }
+#endif
         gSelectStageIndex = UpdateAndDrawSelectScreenUi(
             SELECT_UI_STAGE, (gSelectGameMode << 8) | (unsigned char)gSelectStageIndex, gSelectStageSubState);
         break;
@@ -1405,6 +1809,11 @@ void UpdateMenuAnimScript(int slot, int twoPlayer)
                 break;
             case MENU_ANIM_OP_PLAY_CHAR_CLIP:
                 value = GetFighterCharacterId(slot);
+#ifdef TARGET_PC
+                if (slot != MENU_ANIM_SLOT_HOST && SelectedBoss(slot) != NULL) {
+                    value = SelectedBoss(slot)->clipSet;
+                }
+#endif
                 if (value >= PLAYABLE_CHARACTER_COUNT * 2) {
                     anim->duration = MENU_ANIM_DURATION_HOLD;
                     anim->startFrame = 0;
@@ -1470,6 +1879,15 @@ void UpdateMenuAnimScript(int slot, int twoPlayer)
                 anim->step++;
                 break;
             }
+#ifdef TARGET_PC
+        } else if ((cmd == SELECT_CLIP_P1_TAKE_WEAPON || cmd == SELECT_CLIP_P2_TAKE_WEAPON) &&
+                   slot != MENU_ANIM_SLOT_HOST && SelectedBoss(slot) != NULL) {
+            /* a boss has its own weapon already: no taking one */
+            anim->script++;
+            anim->step++;
+            anim->duration = MENU_ANIM_DURATION_HOLD;
+            running = 0;
+#endif
         } else {
             anim->clipIndex = cmd;
             anim->startFrame = gMenuAnimClips[cmd].startFrame;
@@ -1485,12 +1903,84 @@ void UpdateMenuAnimScript(int slot, int twoPlayer)
     }
 }
 
+#ifdef TARGET_PC
+/* A side's fighter with the bosses or the opposite costumes to choose from: one the screen's cache doesn't hold is
+ * read at once, the music playing on. */
+static void LoadSelectFighter(int side)
+{
+    int characterId = gSelectSlotToCharacter[gSelectCharIndex[side]];
+    const BossSelectInfo *boss = SelectedBoss(side);
+    struct SceneNode *parts;
+    int modelId;
+
+    if (gSelectCharIndex[side] >= SELECT_ROW_SLOTS && boss == NULL) {
+        return; /* Katze where the disc's own game hides him */
+    }
+    modelId = SelectFighterModelId(side, characterId, gSelectCostumeBank);
+    gCharacterFilesAtOnce = 1;
+    parts = gSelectFighterParts[side] = LoadSingleFighterSlot(side, modelId, WEAPON_ID_NONE, 0, 0, 0);
+    gCharacterFilesAtOnce = 0;
+    if (boss == NULL) {
+        parts[FIGHTER_NODE_RIGHT_HAND].modelSlot = SELECT_HAND_MODEL_SLOT;
+        parts[FIGHTER_NODE_LEFT_HAND].modelSlot = SELECT_HAND_MODEL_SLOT;
+        parts[FIGHTER_NODE_RIGHT_HAND].meshIndex = characterId * 2;
+        parts[FIGHTER_NODE_LEFT_HAND].meshIndex = characterId * 2 + 1;
+        return;
+    }
+    parts[FIGHTER_NODE_LEFT_HAND].modelSlot = side + MODEL_SLOT_P1_FIGHTER;
+    parts[FIGHTER_NODE_LEFT_HAND].meshIndex = BossMeshLoaded(side, boss->leftHand) ? boss->leftHand : SCENE_MESH_NONE;
+    parts[FIGHTER_NODE_RIGHT_HAND].modelSlot = side + MODEL_SLOT_P1_FIGHTER;
+    parts[FIGHTER_NODE_RIGHT_HAND].meshIndex =
+        BossMeshLoaded(side, boss->rightHand) ? boss->rightHand : SCENE_MESH_NONE;
+}
+
+void ToggleSelectCostume(int side)
+{
+    int characterId;
+
+    if (!PC_COSTUMES || gSelectPhase != SELECT_PHASE_CHARACTER) {
+        return;
+    }
+    if (side == 0 && gSelectGameMode == SELECT_MODE_PRACTICE &&
+        (gSelectAnimations[MENU_ANIM_SLOT_P1].flags & MENU_ANIM_FLAG_CHAR_CONFIRMED) != 0) {
+        side = 1; /* the first pad chooses the other fighter too */
+    }
+    if ((side == 1 && gSelectTwoPlayer == 0) || (gSelectAnimations[side].flags & MENU_ANIM_FLAG_CHAR_CONFIRMED) != 0 ||
+        (unsigned int)gSelectCharIndex[side] >= SELECT_ROW_SLOTS) {
+        return;
+    }
+    characterId = gSelectSlotToCharacter[gSelectCharIndex[side]];
+    sOtherCostume[side][characterId] ^= 1;
+    sLastToggler[characterId] = side;
+    DrawSync(0);
+    FreeFighterClothSlot(side);
+    ReloadSelectFighterModels(side == 0, side == 1);
+    SetFighterClothDirty(side, 1);
+    RebuildFighterClothIfDirty(side);
+    UpdateAllFighterCloth();
+    DrawSync(0);
+    PlayCharacterSelectSound(SELECT_SOUND_CURSOR);
+}
+#endif
+
 int ReloadSelectFighterModels(int reloadP1, int reloadP2)
 {
     int handMesh;
     int modelId;
     struct SceneNode *parts;
 
+#ifdef TARGET_PC
+    if (PC_COSTUMES || PC_BOSSES) {
+        DrawSync(0);
+        if (reloadP1) {
+            LoadSelectFighter(0);
+        }
+        if (reloadP2 && gSelectTwoPlayer && gSelectCharIndex[1] >= 0) {
+            LoadSelectFighter(1);
+        }
+        return 0;
+    }
+#endif
     if (reloadP1 || (reloadP2 && gSelectTwoPlayer))
         DrawSync(0);
 

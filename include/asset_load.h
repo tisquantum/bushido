@@ -9,6 +9,10 @@ typedef struct ArchiveDirectory {
 
 int ReadCdFileSync(int fileId, void *dest);
 void LoadCharacterFile(int resourceId, void *dest);
+#ifdef TARGET_PC
+/* Set around a load on the character select screen: a fighter outside its cache is read without stopping the music. */
+extern int gCharacterFilesAtOnce;
+#endif
 void LoadWeaponFile(int weaponIndex, void *dest);
 void LoadStageFile(int stageIndex, void *dest);
 void LoadCommonEffectFile(void *dest);

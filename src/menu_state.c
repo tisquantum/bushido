@@ -42,6 +42,7 @@
 #ifdef TARGET_PC
 #include "pc_rules.h"
 #include "pc_gameui.h"
+#include "select_ui.h"
 #endif
 
 #ifdef VERSION_JP
@@ -50,6 +51,12 @@
 #define BOTH_PADS_OPTIONS_EXIT BOTH_PADS(MENU_CANCEL | PADRup)
 #endif
 #define PAD_P2_START _PAD(1, PADstart)
+
+#ifdef TARGET_PC
+#define SELECTED_MODEL_ID(side, character, costume) SelectFighterModelId(side, character, costume)
+#else
+#define SELECTED_MODEL_ID(side, character, costume) (character + costume * PLAYABLE_CHARACTER_COUNT)
+#endif
 
 #define MENU_SOUND_NONE 0xff
 #define MENU_SOUND_VOLUME 0x60
@@ -243,6 +250,10 @@ void InitCharacterSelect(void)
     case PLAY_MODE_VS:
         if (gPovModeEnabled == 1)
             gCharSelectMenuType = SELECT_MODE_POV_VS;
+#ifdef TARGET_PC
+        else if (PC_BOSSES)
+            gCharSelectMenuType = SELECT_MODE_VS_KATZE;
+#endif
         else
             gCharSelectMenuType = gKatzeUnlocked ? SELECT_MODE_VS_KATZE : SELECT_MODE_VS;
         break;
@@ -367,6 +378,8 @@ void UpdateCharacterSelect(void)
 #endif
             padInput.confirm[i] = (gPadState.pressed & (MENU_CONFIRM << shift)) != 0;
 #ifdef TARGET_PC
+            if ((gPadState.pressed & (PADRleft << shift)) != 0)
+                ToggleSelectCostume(i);
             /* Not in Link mode or an online match, whose machines must see the same choices. */
             gSelectCancel[i] = gPlayMode != PLAY_MODE_LINK && !NetplayOnlineSimulation() &&
                                (gPadState.pressed & (MENU_CANCEL << shift)) != 0;
@@ -399,7 +412,7 @@ void UpdateCharacterSelect(void)
         }
         FinalizeCharacterWeaponSelect(&p1SelectedChar, &p2SelectedChar, &p1SelectedWeapon, &p2SelectedWeapon);
         i = 1 - gCharSelectLayout;
-        gSelectedFighter[0] = (short)(p1SelectedChar + i * PLAYABLE_CHARACTER_COUNT);
+        gSelectedFighter[0] = (short)SELECTED_MODEL_ID(0, p1SelectedChar, i);
         gSelectedWeapon[0] = p1SelectedWeapon;
         if (gPlayMode == PLAY_MODE_STORY) {
             if (gStoryChallengerActive == 0) {
@@ -407,7 +420,7 @@ void UpdateCharacterSelect(void)
                 gGameState = GAME_STATE_INIT_STORY_PROLOGUE;
             } else {
                 gGameState = GAME_STATE_INIT_COMBAT;
-                gSelectedFighter[1] = (short)(p2SelectedChar + i * PLAYABLE_CHARACTER_COUNT);
+                gSelectedFighter[1] = (short)SELECTED_MODEL_ID(1, p2SelectedChar, i);
                 gSelectedWeapon[1] = p2SelectedWeapon;
             }
         } else if (gPlayMode == PLAY_MODE_SLASH) {
@@ -420,7 +433,7 @@ void UpdateCharacterSelect(void)
         } else if (gPlayMode == PLAY_MODE_PRACTICE) {
             int stage;
 
-            gSelectedFighter[1] = (short)(p2SelectedChar + i * PLAYABLE_CHARACTER_COUNT);
+            gSelectedFighter[1] = (short)SELECTED_MODEL_ID(1, p2SelectedChar, i);
             gSelectedWeapon[1] = p2SelectedWeapon;
             stage = gPracticeStageSelectTable[GetSelectedStageIndex()];
             gGameState = GAME_STATE_INIT_COMBAT;
@@ -433,7 +446,14 @@ void UpdateCharacterSelect(void)
             gVsOpenWorld = 0;
             gPortalCooldown = 0;
             gPortalDisarmed = 0;
-            if (PC_EXTRAS && GetSelectedStageIndex() == 8) {
+            if (PC_ARENAS && GetSelectedStageIndex() >= 8) {
+                /* the second page's (select_ui.c); the castle grounds are the extras' open world */
+                static const unsigned char arenas[6] = {
+                    18, 10, STAGE_ID_SLASH, 11, 13, STAGE_ID_WARRIORS_DWELLING
+                };
+                stage = arenas[GetSelectedStageIndex() - 8];
+                gVsOpenWorld = stage == 10;
+            } else if (PC_EXTRAS && GetSelectedStageIndex() == 8) {
                 stage = 18; /* the extras' ninth row (select_ui.c) */
             } else if (PC_EXTRAS && GetSelectedStageIndex() == 9) {
                 stage = 10; /* the tenth: the castle's hub, its portals open */
@@ -448,12 +468,12 @@ void UpdateCharacterSelect(void)
             gCurrentStageId = stage;
             gPrevStageId = stage;
             gGameState = GAME_STATE_INIT_COMBAT;
-            gSelectedFighter[1] = (short)(p2SelectedChar + i * PLAYABLE_CHARACTER_COUNT);
+            gSelectedFighter[1] = (short)SELECTED_MODEL_ID(1, p2SelectedChar, i);
             gSelectedWeapon[1] = p2SelectedWeapon;
         } else if (gPlayMode == PLAY_MODE_LINK) {
             int stage;
 
-            gSelectedFighter[1] = (short)(p2SelectedChar + i * PLAYABLE_CHARACTER_COUNT);
+            gSelectedFighter[1] = (short)SELECTED_MODEL_ID(1, p2SelectedChar, i);
             gSelectedWeapon[1] = p2SelectedWeapon;
             stage = gLinkStageSelectTable[GetSelectedStageIndex()];
             gGameState = GAME_STATE_INIT_COMBAT;
@@ -489,7 +509,9 @@ void UpdateCharacterSelect(void)
     } else {
         sBackHeldFrames = 0;
         if (gGameState == GAME_STATE_UPDATE_CHARACTER_SELECT && gPlayMode != PLAY_MODE_LINK &&
-            gStoryChallengerActive == 0 && gStoryChallengerTimer == 0 && !NetplayOnlineSimulation())
+            gStoryChallengerActive == 0 && gStoryChallengerTimer == 0 && !NetplayOnlineSimulation() &&
+            !(gCharSelectMenuType == SELECT_MODE_VS_KATZE && PC_BOSSES && CharSelectLayoutMode() == CHAR_SELECT_LAYOUT_MODE1))
+            /* (with the bosses' row where it would be, not shown) */
             PcGameHold(0, "Hold SELECT to go back");
     }
     if (gGameState != GAME_STATE_UPDATE_CHARACTER_SELECT)

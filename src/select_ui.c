@@ -18,6 +18,7 @@
 #include "rot_matrix.h"
 #include "font_hud.h"
 #ifdef TARGET_PC
+#include "game_state.h"
 #include "pc_rules.h"
 #endif
 
@@ -30,6 +31,13 @@ static int gWeaponStampShakeP1;
 static int gWeaponStampShakeP2;
 
 #define SELECT_CHAR_SLOT_COUNT      6
+#ifdef TARGET_PC
+#define SELECT_CHAR_SLOT_LIMIT      12 /* with the second row, Katze's and the bosses' (PC_BOSSES) */
+#define SELECT_CHAR_SLOTS_SHOWN     ((unsigned int)CharSlotsShown())
+#else
+#define SELECT_CHAR_SLOT_LIMIT      SELECT_CHAR_SLOT_COUNT
+#define SELECT_CHAR_SLOTS_SHOWN     SELECT_CHAR_SLOT_COUNT
+#endif
 #define SELECT_CPU_SLOT_OFFSET      7
 #define SELECT_SLOT_CONFIRMED       1
 #define SELECT_SLOT_HIDDEN          0xffff
@@ -54,6 +62,19 @@ static int gWeaponStampShakeP2;
 #define STAGE_ROW_BRIGHTNESS_ACTIVE 0xc0
 #define STAGE_ROW_BRIGHTNESS_DIM    0x50
 #define STAGE_SELECT_ROWS_PER_COL   4
+
+#ifdef TARGET_PC
+static int CharSlotsShown(void)
+{
+    return PC_BOSSES && gPlayMode == PLAY_MODE_VS && gPovModeEnabled == 0 ? SELECT_CHAR_SLOT_LIMIT
+                                                                          : SELECT_CHAR_SLOT_COUNT;
+}
+
+int CharSelectLayoutMode(void)
+{
+    return CharSlotsShown() == SELECT_CHAR_SLOT_LIMIT ? g_charSelectLayout : CHAR_SELECT_LAYOUT_MODE1;
+}
+#endif
 
 void InitSelectScreenUiState(void)
 {
@@ -117,7 +138,7 @@ static TexturedRectEntry gCharSelectTitleSprite[1] = {
 static struct CharSelectSlotFrameSprites {
     GlyphTexture texture;
     int countAndFlags;
-    RECT rects[SELECT_CHAR_SLOT_COUNT];
+    RECT rects[SELECT_CHAR_SLOT_LIMIT];
 } gCharSelectSlotFrameSprites = {
     { 128, 128, 128, GPU_CODE_POLY_FT4, 100, 0, GET_CLUT(1008, 140), 200, 0,
       GET_TPAGE(0, 0, 960, 256), 100, 57, 200, 57 },
@@ -129,6 +150,14 @@ static struct CharSelectSlotFrameSprites {
         { 320, 152, 100, 57 },
         { 416, 152, 100, 57 },
         { 512, 152, 100, 57 },
+#ifdef TARGET_PC
+        { 32, 212, 100, 28 },
+        { 128, 212, 100, 28 },
+        { 224, 212, 100, 28 },
+        { 320, 212, 100, 28 },
+        { 416, 212, 100, 28 },
+        { 512, 212, 100, 28 },
+#endif
     },
 };
 
@@ -156,6 +185,38 @@ static TexturedRectEntry gCharPortraitKannukiSprite[1] = {
     { { 128, 128, 128, GPU_CODE_POLY_FT4, 168, 46, GET_CLUT(1008, 133), 252, 46,
         GET_TPAGE(0, 0, 896, 256), 168, 92, 252, 92 }, (int)(TEXTURED_RECT_LAST_GROUP | 1), 520, 156, 84, 46 },
 };
+
+#ifdef TARGET_PC
+static TexturedRectEntry gCharSelectBossPortraitSprites[6] = {
+    { { 128, 128, 128, GPU_CODE_POLY_FT4, 0, 0, GET_CLUT(1008, 348), 84, 0,
+        GET_TPAGE(0, 0, 704, 256), 0, 28, 84, 28 }, 1, 40, 214, 84, 23 },
+    { { 128, 128, 128, GPU_CODE_POLY_FT4, 84, 0, GET_CLUT(1008, 349), 168, 0,
+        GET_TPAGE(0, 0, 704, 256), 84, 28, 168, 28 }, 1, 136, 214, 84, 23 },
+    { { 128, 128, 128, GPU_CODE_POLY_FT4, 168, 0, GET_CLUT(1008, 350), 252, 0,
+        GET_TPAGE(0, 0, 704, 256), 168, 28, 252, 28 }, 1, 232, 214, 84, 23 },
+    { { 128, 128, 128, GPU_CODE_POLY_FT4, 0, 28, GET_CLUT(1008, 351), 84, 28,
+        GET_TPAGE(0, 0, 704, 256), 0, 56, 84, 56 }, 1, 328, 214, 84, 23 },
+    { { 128, 128, 128, GPU_CODE_POLY_FT4, 84, 28, GET_CLUT(1008, 352), 168, 28,
+        GET_TPAGE(0, 0, 704, 256), 84, 56, 168, 56 }, 1, 424, 214, 84, 23 },
+    { { 128, 128, 128, GPU_CODE_POLY_FT4, 168, 28, GET_CLUT(1008, 353), 252, 28,
+        GET_TPAGE(0, 0, 704, 256), 168, 56, 252, 56 }, (int)(TEXTURED_RECT_LAST_GROUP | 1), 520, 214, 84, 23 },
+};
+
+static TexturedRectEntry gCharSelectBossBadgeSprites[6] = {
+    { { 128, 128, 128, GPU_CODE_POLY_FT4, 0, 56, GET_CLUT(1008, 354), 40, 56,
+        GET_TPAGE(0, 0, 704, 256), 0, 88, 40, 88 }, 1, 32, 201, 40, 32 },
+    { { 128, 128, 128, GPU_CODE_POLY_FT4, 40, 56, GET_CLUT(1008, 355), 80, 56,
+        GET_TPAGE(0, 0, 704, 256), 40, 88, 80, 88 }, 1, 128, 201, 40, 32 },
+    { { 128, 128, 128, GPU_CODE_POLY_FT4, 80, 56, GET_CLUT(1008, 356), 120, 56,
+        GET_TPAGE(0, 0, 704, 256), 80, 88, 120, 88 }, 1, 224, 201, 40, 32 },
+    { { 128, 128, 128, GPU_CODE_POLY_FT4, 120, 56, GET_CLUT(1008, 357), 160, 56,
+        GET_TPAGE(0, 0, 704, 256), 120, 88, 160, 88 }, 1, 320, 201, 40, 32 },
+    { { 128, 128, 128, GPU_CODE_POLY_FT4, 160, 56, GET_CLUT(1008, 358), 200, 56,
+        GET_TPAGE(0, 0, 704, 256), 160, 88, 200, 88 }, 1, 416, 201, 40, 32 },
+    { { 128, 128, 128, GPU_CODE_POLY_FT4, 200, 56, GET_CLUT(1008, 359), 240, 56,
+        GET_TPAGE(0, 0, 704, 256), 200, 88, 240, 88 }, (int)(TEXTURED_RECT_LAST_GROUP | 1), 512, 201, 40, 32 },
+};
+#endif
 
 static TexturedRectEntry gCharSelectPortraitBadgeSprites[6] = {
     { { 128, 128, 128, GPU_CODE_POLY_FT4, 0, 92, GET_CLUT(1008, 134), 40, 92,
@@ -206,13 +267,21 @@ TexturedRectEntry gCharSelectCpuCursorSprites[2] = {
         GET_TPAGE(0, 0, 960, 256), 0, 57, 100, 57 }, (int)(TEXTURED_RECT_LAST_GROUP | 1), 0, 0, 100, 57 },
 };
 
-static ShortPoint2D gCharSelectSlotPositions[SELECT_CHAR_SLOT_COUNT] = {
+static ShortPoint2D gCharSelectSlotPositions[SELECT_CHAR_SLOT_LIMIT] = {
     { 32, 152 },
     { 128, 152 },
     { 224, 152 },
     { 320, 152 },
     { 416, 152 },
     { 512, 152 },
+#ifdef TARGET_PC
+    { 32, 212 },
+    { 128, 212 },
+    { 224, 212 },
+    { 320, 212 },
+    { 416, 212 },
+    { 512, 212 },
+#endif
 };
 
 static TexturedRectEntry gWeaponSelectTitleSprites[2] = {
@@ -593,10 +662,102 @@ static short sStageSelectLayoutVsExtras[] = {
     STAGE_SELECT_OPEN_WORLD_ROW, 328, 182,
 };
 
+/* The arenas VS never offered (PC_ARENAS), a second page after the eight as ever: rows of text, by their place in
+ * sArenaNames. menu_state.c has the stages. The first two are the extras' (Stage 18 and the open world). */
+#define STAGE_SELECT_PAGE_ROWS     8
+#define STAGE_SELECT_ARENA_ROW(i)  (-10 - (i))
+#define STAGE_SELECT_ARENA_COUNT   6
+static const char *const sArenaNames[STAGE_SELECT_ARENA_COUNT] = {
+    "DESERTED CASTLE", "CASTLE GROUNDS", "DOJO", "HELIPAD", "GRAVEYARD", "WARRIORS DWELLING",
+};
+static short sStageSelectArenaPage[] = {
+    STAGE_SELECT_ARENA_COUNT,
+    STAGE_SELECT_ARENA_ROW(0), 64, 56,
+    STAGE_SELECT_ARENA_ROW(1), 64, 92,
+    STAGE_SELECT_ARENA_ROW(2), 64, 128,
+    STAGE_SELECT_ARENA_ROW(3), 64, 164,
+    STAGE_SELECT_ARENA_ROW(4), 328, 56,
+    STAGE_SELECT_ARENA_ROW(5), 328, 92,
+};
+
+static int HasArenaPage(int selectMode)
+{
+    return PC_ARENAS && gStageSelectLayouts[selectMode] == gStageSelectLayoutVs;
+}
+
+/* The second page's rows: the Warrior's Dwelling is POV mode's own already. */
+static int ArenaRows(void)
+{
+    return STAGE_SELECT_ARENA_COUNT - (gPovModeEnabled != 0);
+}
+
+/* The display width of capitals and spaces in the names' font. */
+static int ArenaNameWidth(const char *name)
+{
+    int width = 0;
+
+    for (; *name != 0; name++) {
+        width += *name == ' ' ? 8 : gFontGlyphAdvances[*name - 'A' + 13 + 57];
+    }
+    return width;
+}
+
+static void DrawArenaRow(int arena, int x, int y)
+{
+    DrawFormattedText("#X#Y#F%s", x + (gStageSelectRowPlateSprite[0].w - ArenaNameWidth(sArenaNames[arena])) / 2, y + 5,
+                      SELECT_CHAR_NAME_FONT_BANK, sArenaNames[arena]);
+    DrawTexturedRectList(gStageSelectRowPlateSprite, x, y, SELECT_OT_FOREGROUND);
+}
+
+/* Which page is shown, and an arrow to the other. */
+static void DrawArenaPageMark(int secondPage)
+{
+    POLY_F3 arrow;
+    int y = secondPage ? 50 : 204;
+    int base = secondPage ? y + 6 : y - 6;
+
+    DrawFormattedText(secondPage ? "#X#Y#F2/2" : "#X#Y#F1/2", 296, secondPage ? 42 : 188, SELECT_CHAR_NAME_FONT_BANK);
+    SetPolyF3(&arrow);
+    setRGB0(&arrow, 0xff, 0xff, 0xff);
+    setXY3(&arrow, 304, y, 298, base, 310, base);
+    DrawPrim(&arrow);
+}
+
+/* From the first page's last row down to the second page, and back up; on the second, no going round. */
+static int StepArenaCursor(int stageIndex, int horizontal, int vertical)
+{
+    int rows = ArenaRows();
+    int arena = stageIndex - STAGE_SELECT_PAGE_ROWS;
+
+    if (arena < 0) {
+        return STAGE_SELECT_PAGE_ROWS + (stageIndex == 7 ? STAGE_SELECT_ROWS_PER_COL : 0);
+    }
+    if (horizontal > 0 && arena < STAGE_SELECT_ROWS_PER_COL) {
+        arena += STAGE_SELECT_ROWS_PER_COL;
+        return STAGE_SELECT_PAGE_ROWS + (arena < rows ? arena : rows - 1);
+    }
+    if (horizontal < 0 && arena >= STAGE_SELECT_ROWS_PER_COL) {
+        return stageIndex - STAGE_SELECT_ROWS_PER_COL;
+    }
+    if (vertical < 0) {
+        if (arena % STAGE_SELECT_ROWS_PER_COL == 0) {
+            return arena == 0 ? 3 : 7;
+        }
+        return stageIndex - 1;
+    }
+    if (vertical > 0 && arena + 1 < rows && arena % STAGE_SELECT_ROWS_PER_COL != STAGE_SELECT_ROWS_PER_COL - 1) {
+        return stageIndex + 1;
+    }
+    return stageIndex;
+}
+
 /* The layout a select mode draws and steps through: VS's gets Stage 18 with the extras on. */
 static short *StageSelectLayout(int selectMode)
 {
     short *layout = gStageSelectLayouts[selectMode];
+    if (HasArenaPage(selectMode)) {
+        return layout;
+    }
     return PC_EXTRAS && layout == gStageSelectLayoutVs ? sStageSelectLayoutVsExtras : layout;
 }
 #define STAGE_SELECT_LAYOUT(mode) StageSelectLayout(mode)
@@ -606,10 +767,161 @@ static short *StageSelectLayout(int selectMode)
 
 #ifndef VERSION_JP
 /* The fighter's name under the cursor, as DrawFormattedText takes it; the Japanese build draws none. */
-char *gCharacterNameLabels[SELECT_CHAR_SLOT_COUNT] = {
+char *gCharacterNameLabels[SELECT_CHAR_SLOT_LIMIT] = {
     "#X#Y#FRED SHADOW", "#X#Y#FTATSUMI", "#X#Y#FMIKADO",
     "#X#Y#FBLACK LOTUS", "#X#Y#FUTSUSEMI", "#X#Y#FKANNUKI",
+#ifdef TARGET_PC
+    "#X#Y#FKATZE", "#X#Y#FSAZANKA", "#X#Y#FTSUBAME", "#X#Y#FHANZAKI", "#X#Y#FHONGOU", "#X#Y#FKINDACHI",
+#endif
 };
+#endif
+
+#ifdef TARGET_PC
+static int sLayoutMode; /* the layout the sprites are placed for */
+static int sCursorTagOffsetX = SELECT_CURSOR_TAG_OFFSET_X;
+static int sNameY = SELECT_CHAR_NAME_Y;
+
+/* Places every sprite of the character phase for a layout (pc_rules.h). The second is three quarters the size, its
+ * two rows above the speed and power band; the first is the disc's own, the bosses' row squeezed under it. */
+static void ApplyCharSelectLayout(int layoutMode)
+{
+    static TexturedRectEntry *const vanillaPortraits[6] = {
+        gCharPortraitRedShadowSprite, gCharPortraitTatsumiSprite, gCharPortraitMikadoSprite,
+        gCharPortraitBlackLotusSprite, gCharPortraitUtsusemiSprite, gCharPortraitKannukiSprite,
+    };
+    int mode2 = layoutMode == CHAR_SELECT_LAYOUT_MODE2;
+    int i;
+
+    for (i = 0; i < 6; i++) {
+        int x = mode2 ? 102 + 72 * i : 32 + 96 * i;
+        gCharSelectSlotFrameSprites.rects[i].x = (short)x;
+        gCharSelectSlotFrameSprites.rects[i].y = mode2 ? 137 : 152;
+        gCharSelectSlotFrameSprites.rects[i].w = mode2 ? 75 : 100;
+        gCharSelectSlotFrameSprites.rects[i].h = mode2 ? 40 : 57;
+        gCharSelectSlotFrameSprites.rects[i + 6].x = (short)x;
+        gCharSelectSlotFrameSprites.rects[i + 6].y = mode2 ? 177 : 212;
+        gCharSelectSlotFrameSprites.rects[i + 6].w = mode2 ? 75 : 100;
+        gCharSelectSlotFrameSprites.rects[i + 6].h = mode2 ? 40 : 28;
+        gCharSelectSlotPositions[i].x = (short)x;
+        gCharSelectSlotPositions[i].y = mode2 ? 137 : 152;
+        gCharSelectSlotPositions[i + 6].x = (short)x;
+        gCharSelectSlotPositions[i + 6].y = mode2 ? 177 : 212;
+        vanillaPortraits[i][0].x = (short)(x + (mode2 ? 6 : 8));
+        vanillaPortraits[i][0].y = mode2 ? 140 : 156;
+        vanillaPortraits[i][0].w = mode2 ? 63 : 84;
+        vanillaPortraits[i][0].h = mode2 ? 35 : 46;
+        gCharSelectBossPortraitSprites[i].x = (short)(x + (mode2 ? 6 : 8));
+        gCharSelectBossPortraitSprites[i].y = mode2 ? 180 : 214;
+        gCharSelectBossPortraitSprites[i].w = mode2 ? 63 : 84;
+        gCharSelectBossPortraitSprites[i].h = mode2 ? 35 : 23;
+        gCharSelectPortraitBadgeSprites[i].x = (short)x;
+        gCharSelectPortraitBadgeSprites[i].y = mode2 ? 132 : 140;
+        gCharSelectPortraitBadgeSprites[i].w = mode2 ? 30 : 40;
+        gCharSelectPortraitBadgeSprites[i].h = mode2 ? 41 : 54;
+        gCharSelectBossBadgeSprites[i].x = (short)x;
+        gCharSelectBossBadgeSprites[i].y = mode2 ? 172 : 201;
+        gCharSelectBossBadgeSprites[i].w = mode2 ? 30 : 40;
+        gCharSelectBossBadgeSprites[i].h = mode2 ? 41 : 32;
+        {
+            TexturedRectEntry *bossPortrait = &gCharSelectBossPortraitSprites[i];
+            TexturedRectEntry *bossBadge = &gCharSelectBossBadgeSprites[i];
+            if (mode2) {
+                bossPortrait->texture.tpage = GET_TPAGE(0, 0, 768, 256);
+                bossPortrait->texture.u0 = (u_char)((i % 3) * 84);
+                bossPortrait->texture.v0 = (u_char)((i / 3) * 46);
+                bossPortrait->texture.u1 = (u_char)(bossPortrait->texture.u0 + 84);
+                bossPortrait->texture.v1 = bossPortrait->texture.v0;
+                bossPortrait->texture.u2 = bossPortrait->texture.u0;
+                bossPortrait->texture.v2 = (u_char)(bossPortrait->texture.v0 + 46);
+                bossPortrait->texture.u3 = bossPortrait->texture.u1;
+                bossPortrait->texture.v3 = bossPortrait->texture.v2;
+                bossBadge->texture.tpage = GET_TPAGE(0, 0, 768, 256);
+                bossBadge->texture.u0 = (u_char)(i * 40);
+                bossBadge->texture.v0 = 92;
+                bossBadge->texture.u1 = (u_char)(bossBadge->texture.u0 + 40);
+                bossBadge->texture.v1 = 92;
+                bossBadge->texture.u2 = bossBadge->texture.u0;
+                bossBadge->texture.v2 = 146;
+                bossBadge->texture.u3 = bossBadge->texture.u1;
+                bossBadge->texture.v3 = 146;
+            } else {
+                bossPortrait->texture.tpage = GET_TPAGE(0, 0, 704, 256);
+                bossPortrait->texture.u0 = (u_char)((i % 3) * 84);
+                bossPortrait->texture.v0 = (u_char)((i / 3) * 28);
+                bossPortrait->texture.u1 = (u_char)(bossPortrait->texture.u0 + 84);
+                bossPortrait->texture.v1 = bossPortrait->texture.v0;
+                bossPortrait->texture.u2 = bossPortrait->texture.u0;
+                bossPortrait->texture.v2 = (u_char)(bossPortrait->texture.v0 + 28);
+                bossPortrait->texture.u3 = bossPortrait->texture.u1;
+                bossPortrait->texture.v3 = bossPortrait->texture.v2;
+                bossBadge->texture.tpage = GET_TPAGE(0, 0, 704, 256);
+                bossBadge->texture.u0 = (u_char)(i * 40);
+                bossBadge->texture.v0 = 56;
+                bossBadge->texture.u1 = (u_char)(bossBadge->texture.u0 + 40);
+                bossBadge->texture.v1 = 56;
+                bossBadge->texture.u2 = bossBadge->texture.u0;
+                bossBadge->texture.v2 = 88;
+                bossBadge->texture.u3 = bossBadge->texture.u1;
+                bossBadge->texture.v3 = 88;
+            }
+        }
+    }
+    gCharSelectBottomFrameSprites[2].x = mode2 ? 70 : 0;
+    gCharSelectBottomFrameSprites[2].y = mode2 ? 137 : 152;
+    gCharSelectBottomFrameSprites[3].x = mode2 ? 537 : 608;
+    gCharSelectBottomFrameSprites[3].y = mode2 ? 137 : 152;
+    gCharSelectBottomFrameSprites[4].x = mode2 ? 102 : 0;
+    gCharSelectBottomFrameSprites[4].w = mode2 ? 114 : 168;
+    gCharSelectBottomFrameSprites[4].h = mode2 ? 23 : 34;
+    gCharSelectBottomFrameSprites[0].x = mode2 ? 216 : 168;
+    gCharSelectBottomFrameSprites[0].w = mode2 ? 103 : 152;
+    gCharSelectBottomFrameSprites[0].h = mode2 ? 23 : 34;
+    gCharSelectBottomFrameSprites[1].x = mode2 ? 319 : 320;
+    gCharSelectBottomFrameSprites[1].w = mode2 ? 103 : 152;
+    gCharSelectBottomFrameSprites[1].h = mode2 ? 23 : 34;
+    gCharSelectBottomFrameSprites[5].x = mode2 ? 422 : 472;
+    gCharSelectBottomFrameSprites[5].w = mode2 ? 115 : 168;
+    gCharSelectBottomFrameSprites[5].h = mode2 ? 23 : 34;
+    gCharSelectBottomFrameSprites[4].y = mode2 ? 217 : 209;
+    gCharSelectBottomFrameSprites[0].y = mode2 ? 217 : 209;
+    gCharSelectBottomFrameSprites[1].y = mode2 ? 217 : 209;
+    gCharSelectBottomFrameSprites[5].y = mode2 ? 217 : 209;
+    gCharSelectBottomFrameSprites[2].h = mode2 ? 103 : 57;
+    gCharSelectBottomFrameSprites[3].h = mode2 ? 103 : 57;
+    gCharSelectBottomFrameSprites[2].texture.v2 = mode2 ? 180 : 203;
+    gCharSelectBottomFrameSprites[2].texture.v3 = mode2 ? 180 : 203;
+    gCharSelectBottomFrameSprites[3].texture.v2 = mode2 ? 180 : 203;
+    gCharSelectBottomFrameSprites[3].texture.v3 = mode2 ? 180 : 203;
+    gCharSelectBottomFrameSprites[3].texture.u0 = mode2 ? 205 : 207;
+    gCharSelectBottomFrameSprites[3].texture.u2 = mode2 ? 205 : 207;
+    gCharSelectBottomFrameSprites[3].texture.u1 = mode2 ? 177 : 175;
+    gCharSelectBottomFrameSprites[3].texture.u3 = mode2 ? 177 : 175;
+    gCharSelectFooterLabelSprites[1].x = mode2 ? 173 : 104;
+    gCharSelectFooterLabelSprites[1].y = mode2 ? 219 : 212;
+    gCharSelectFooterLabelSprites[1].w = mode2 ? 42 : 62;
+    gCharSelectFooterLabelSprites[1].h = mode2 ? 12 : 18;
+    gCharSelectFooterLabelSprites[0].x = mode2 ? 424 : 474;
+    gCharSelectFooterLabelSprites[0].y = mode2 ? 219 : 212;
+    gCharSelectFooterLabelSprites[0].w = mode2 ? 43 : 63;
+    gCharSelectFooterLabelSprites[0].h = mode2 ? 12 : 18;
+    sCursorTagOffsetX = mode2 ? 42 : SELECT_CURSOR_TAG_OFFSET_X;
+    sNameY = mode2 ? 92 : SELECT_CHAR_NAME_Y;
+    gCharSelectP1CursorSprite[0].w = mode2 ? 75 : 100;
+    gCharSelectP1CursorSprite[0].h = mode2 ? 40 : 57;
+    gCharSelectP2CursorSprites[0].w = mode2 ? 33 : 44;
+    gCharSelectP2CursorSprites[0].h = mode2 ? 20 : 26;
+    gCharSelectP2CursorSprites[1].w = mode2 ? 75 : 100;
+    gCharSelectP2CursorSprites[1].h = mode2 ? 40 : 57;
+    gCharSelectCpuCursorSprites[0].w = mode2 ? 33 : 44;
+    gCharSelectCpuCursorSprites[0].h = mode2 ? 20 : 26;
+    gCharSelectCpuCursorSprites[1].w = mode2 ? 75 : 100;
+    gCharSelectCpuCursorSprites[1].h = mode2 ? 40 : 57;
+}
+#define SELECT_CURSOR_TAG_X sCursorTagOffsetX
+#define SELECT_NAME_Y       sNameY
+#else
+#define SELECT_CURSOR_TAG_X SELECT_CURSOR_TAG_OFFSET_X
+#define SELECT_NAME_Y       SELECT_CHAR_NAME_Y
 #endif
 
 /*
@@ -634,15 +946,33 @@ int UpdateAndDrawSelectScreenUi(int mode, int leftArg, int rightArg)
     int stageNameIndex;
     int rowX;
     int rowY;
+#ifdef TARGET_PC
+    int secondPage = 0;
+#endif
 
     switch (mode) {
     case SELECT_UI_CHARACTER:
+#ifdef TARGET_PC
+        if (sLayoutMode != CharSelectLayoutMode()) {
+            sLayoutMode = CharSelectLayoutMode();
+            ApplyCharSelectLayout(sLayoutMode);
+        }
+        gCharSelectSlotFrameSprites.countAndFlags = (int)(TEXTURED_RECT_LAST_GROUP | CharSlotsShown());
+#endif
         DrawTexturedRectList(gCharSelectTitleSprite, 0, 0, SELECT_OT_BACKGROUND);
         DrawTexturedRectList(gSelectHeaderPlateSprites, 0, 0, SELECT_OT_BACKGROUND);
         DrawTexturedRectList(gSelectTopBorderSprites, 0, 0, SELECT_OT_BACKGROUND);
+#ifdef TARGET_PC
+        if (CharSlotsShown() == SELECT_CHAR_SLOT_COUNT || sLayoutMode == CHAR_SELECT_LAYOUT_MODE2) /* else covered */
+#endif
         DrawTexturedRectList(gCharSelectFooterLabelSprites, 0, 0, SELECT_OT_BACKGROUND);
         DrawTexturedRectList(gCharSelectBottomFrameSprites, 0, 0, SELECT_OT_BACKGROUND);
         DrawTexturedRectList(gCharSelectPortraitBadgeSprites, 0, 0, SELECT_OT_FOREGROUND);
+#ifdef TARGET_PC
+        if (CharSlotsShown() == SELECT_CHAR_SLOT_LIMIT) {
+            DrawTexturedRectList(gCharSelectBossBadgeSprites, 0, 0, SELECT_OT_FOREGROUND);
+        }
+#endif
 
         slotFlags = leftArg >> 16;
         cursorState = slotFlags & 0xffff;
@@ -668,7 +998,7 @@ int UpdateAndDrawSelectScreenUi(int mode, int leftArg, int rightArg)
         if (brightness >= 0x100) {
             brightness = 0xff;
         }
-        if (cursorState != SELECT_SLOT_HIDDEN && (unsigned int)leftArg < SELECT_CHAR_SLOT_COUNT) {
+        if (cursorState != SELECT_SLOT_HIDDEN && (unsigned int)leftArg < SELECT_CHAR_SLOTS_SHOWN) {
             gCharSelectP1CursorSprite[0].texture.r = gCharSelectP1CursorSprite[0].texture.g =
                 gCharSelectP1CursorSprite[0].texture.b = brightness;
             gCharSelectP1CursorSprite[0].x = gCharSelectSlotPositions[leftArg].x;
@@ -676,7 +1006,7 @@ int UpdateAndDrawSelectScreenUi(int mode, int leftArg, int rightArg)
             DrawTexturedRectList(gCharSelectP1CursorSprite, 0, 0, SELECT_OT_FOREGROUND);
 #ifndef VERSION_JP
             DrawFormattedText(gCharacterNameLabels[leftArg],
-                              SELECT_CHAR_NAME_P1_X, SELECT_CHAR_NAME_Y, SELECT_CHAR_NAME_FONT_BANK);
+                              SELECT_CHAR_NAME_P1_X, SELECT_NAME_Y, SELECT_CHAR_NAME_FONT_BANK);
 #endif
         }
 
@@ -705,18 +1035,18 @@ int UpdateAndDrawSelectScreenUi(int mode, int leftArg, int rightArg)
             brightness = 0xff;
         }
         if (cursorState != SELECT_SLOT_HIDDEN) {
-            if ((unsigned int)rightArg < SELECT_CHAR_SLOT_COUNT) {
+            if ((unsigned int)rightArg < SELECT_CHAR_SLOTS_SHOWN) {
                 gCharSelectP2CursorSprites[0].texture.r = gCharSelectP2CursorSprites[0].texture.g =
                     gCharSelectP2CursorSprites[0].texture.b = gCharSelectP2CursorSprites[1].texture.r =
                         gCharSelectP2CursorSprites[1].texture.g = gCharSelectP2CursorSprites[1].texture.b = brightness;
-                gCharSelectP2CursorSprites[0].x = gCharSelectSlotPositions[rightArg].x + SELECT_CURSOR_TAG_OFFSET_X;
+                gCharSelectP2CursorSprites[0].x = gCharSelectSlotPositions[rightArg].x + SELECT_CURSOR_TAG_X;
                 gCharSelectP2CursorSprites[0].y = gCharSelectSlotPositions[rightArg].y;
                 gCharSelectP2CursorSprites[1].x = gCharSelectSlotPositions[rightArg].x;
                 gCharSelectP2CursorSprites[1].y = gCharSelectSlotPositions[rightArg].y;
                 DrawTexturedRectList(gCharSelectP2CursorSprites, 0, 0, SELECT_OT_FOREGROUND);
 #ifndef VERSION_JP
                 DrawFormattedText(gCharacterNameLabels[rightArg],
-                                  SELECT_CHAR_NAME_P2_X, SELECT_CHAR_NAME_Y, SELECT_CHAR_NAME_FONT_BANK);
+                                  SELECT_CHAR_NAME_P2_X, SELECT_NAME_Y, SELECT_CHAR_NAME_FONT_BANK);
 #endif
             } else if ((unsigned int)(rightArg - SELECT_CPU_SLOT_OFFSET) < SELECT_CHAR_SLOT_COUNT) {
                 gCharSelectCpuCursorSprites[0].texture.r = gCharSelectCpuCursorSprites[0].texture.g =
@@ -724,14 +1054,14 @@ int UpdateAndDrawSelectScreenUi(int mode, int leftArg, int rightArg)
                         gCharSelectCpuCursorSprites[1].texture.g = gCharSelectCpuCursorSprites[1].texture.b =
                             brightness;
                 gCharSelectCpuCursorSprites[0].x = gCharSelectSlotPositions[rightArg - SELECT_CPU_SLOT_OFFSET].x +
-                    SELECT_CURSOR_TAG_OFFSET_X;
+                    SELECT_CURSOR_TAG_X;
                 gCharSelectCpuCursorSprites[0].y = gCharSelectSlotPositions[rightArg - SELECT_CPU_SLOT_OFFSET].y;
                 gCharSelectCpuCursorSprites[1].x = gCharSelectSlotPositions[rightArg - SELECT_CPU_SLOT_OFFSET].x;
                 gCharSelectCpuCursorSprites[1].y = gCharSelectSlotPositions[rightArg - SELECT_CPU_SLOT_OFFSET].y;
                 DrawTexturedRectList(gCharSelectCpuCursorSprites, 0, 0, SELECT_OT_FOREGROUND);
 #ifndef VERSION_JP
                 DrawFormattedText(gCharacterNameLabels[rightArg - SELECT_CPU_SLOT_OFFSET],
-                                  SELECT_CHAR_NAME_P2_X, SELECT_CHAR_NAME_Y, SELECT_CHAR_NAME_FONT_BANK);
+                                  SELECT_CHAR_NAME_P2_X, SELECT_NAME_Y, SELECT_CHAR_NAME_FONT_BANK);
 #endif
             }
         }
@@ -742,6 +1072,11 @@ int UpdateAndDrawSelectScreenUi(int mode, int leftArg, int rightArg)
         DrawTexturedRectList(gCharPortraitBlackLotusSprite, 0, 0, SELECT_OT_FOREGROUND);
         DrawTexturedRectList(gCharPortraitUtsusemiSprite, 0, 0, SELECT_OT_FOREGROUND);
         DrawTexturedRectList(gCharPortraitKannukiSprite, 0, 0, SELECT_OT_FOREGROUND);
+#ifdef TARGET_PC
+        if (CharSlotsShown() == SELECT_CHAR_SLOT_LIMIT) {
+            DrawTexturedRectList(gCharSelectBossPortraitSprites, 0, 0, SELECT_OT_FOREGROUND);
+        }
+#endif
         DrawTexturedRectList(&gCharSelectSlotFrameSprites, 0, 0, SELECT_OT_FOREGROUND);
         break;
 
@@ -776,6 +1111,17 @@ int UpdateAndDrawSelectScreenUi(int mode, int leftArg, int rightArg)
         }
         layoutCursor = STAGE_SELECT_LAYOUT(selectMode);
         rowCount = *layoutCursor++;
+#ifdef TARGET_PC
+        if (HasArenaPage(selectMode)) {
+            DrawArenaPageMark(stageIndex >= STAGE_SELECT_PAGE_ROWS);
+            if (stageIndex >= STAGE_SELECT_PAGE_ROWS) {
+                layoutCursor = sStageSelectArenaPage + 1;
+                rowCount = ArenaRows();
+                stageIndex -= STAGE_SELECT_PAGE_ROWS; /* a row of its page, until the end */
+                secondPage = 1;
+            }
+        }
+#endif
 #ifdef VERSION_JP
         if (stageIndex < 0) {
             stageIndex = rowCount - 1;
@@ -793,6 +1139,13 @@ int UpdateAndDrawSelectScreenUi(int mode, int leftArg, int rightArg)
             rowY = *layoutCursor++;
 #endif
 #ifdef TARGET_PC
+            if (secondPage) {
+                gStageSelectRowPlateSprite[0].texture.r = gStageSelectRowPlateSprite[0].texture.g =
+                    gStageSelectRowPlateSprite[0].texture.b =
+                        stageIndex == row && cursorState != 0 ? STAGE_ROW_BRIGHTNESS_ACTIVE : STAGE_ROW_BRIGHTNESS_DIM;
+                DrawArenaRow(STAGE_SELECT_ARENA_ROW(0) - stageNameIndex, rowX, rowY);
+                continue;
+            }
             if (stageNameIndex == STAGE_SELECT_TEXT_ROW || stageNameIndex == STAGE_SELECT_OPEN_WORLD_ROW) {
                 gStageSelectRowPlateSprite[0].texture.r = gStageSelectRowPlateSprite[0].texture.g =
                     gStageSelectRowPlateSprite[0].texture.b =
@@ -824,6 +1177,11 @@ int UpdateAndDrawSelectScreenUi(int mode, int leftArg, int rightArg)
         DrawTexturedRectList(&gStageSelectBottomBarSprites, 0, 0, SELECT_OT_FOREGROUND);
         DrawTexturedRectList(&gStageSelectTopBorderSprites, 0, 0, SELECT_OT_FOREGROUND);
         DrawTexturedRectList(gStageSelectTitleSprites, 0, 0, SELECT_OT_FOREGROUND);
+#ifdef TARGET_PC
+        if (secondPage) {
+            stageIndex += STAGE_SELECT_PAGE_ROWS;
+        }
+#endif
         return stageIndex;
     }
     return 0;
@@ -919,6 +1277,14 @@ int StepStageSelectCursor(int selectMode, int stageIndex, int horizontal, int ve
     int prevIndex;
 
 #ifdef TARGET_PC
+    if (HasArenaPage(selectMode)) {
+        if (stageIndex >= STAGE_SELECT_PAGE_ROWS + ArenaRows()) {
+            stageIndex = 0;
+        }
+        if (stageIndex >= STAGE_SELECT_PAGE_ROWS || (vertical > 0 && (stageIndex == 3 || stageIndex == 7))) {
+            return StepArenaCursor(stageIndex, horizontal, vertical);
+        }
+    }
     if (count == 10) {
         /* The eight as ever; down from either column's last row is the extras' row below it (Stage 18 under the
          * first column, the open world under the second), left and right cross between the two, and up or down

@@ -35,6 +35,12 @@ struct SceneNode *GetSelectAuxModelParts(void);
 MATRIX **GetSelectAuxMatrixTable(void);
 void ApplyMenuShowcasePose(int slot, struct SceneNode *parts);
 void FinalizeCharacterWeaponSelect(int *p1CharacterId, int *p2CharacterId, int *p1WeaponId, int *p2WeaponId);
+#ifdef TARGET_PC
+/* The fighter a side wears into the bout: a playable character in the screen's costume or, toggled with the opposite
+ * costume rule (PC_COSTUMES), in the other; a boss (PC_BOSSES) has one. */
+int SelectFighterModelId(int side, int characterId, int costumeBank);
+void ToggleSelectCostume(int side);
+#endif
 int GetSelectedStageIndex(void);
 void SetDefaultSelectIndices(int characterId, int weaponId);
 unsigned int *LoadSelectAuxModel(unsigned int *cursor);

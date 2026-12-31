@@ -119,6 +119,10 @@ void InitCdSubsystem(void);
 void UpdateCdSubsystem(void);
 int IsCdIdle(void);
 int StartCdFileRead(int handle, void *buffer);
+#ifdef TARGET_PC
+/* The whole file now, past the virtual drive, which may be playing music; 0 if it couldn't be read. */
+int CdFileReadAtOnce(int handle, void *buffer);
+#endif
 int ResolveCdFileHandle(int category, int index);
 int GetCdFileSize(int handle);
 int WaitCdIdle(void);

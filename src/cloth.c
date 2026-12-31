@@ -6,6 +6,30 @@
 #include <libetc.h>
 #include <inline_o.h>
 #include "cloth.h"
+#ifdef TARGET_PC
+#include "pc_rules.h"
+
+/* The select screen's fighters with the bosses or the opposite costumes to choose from change under their cloth: a
+ * model whose links lead outside it is left as it is. */
+static int ClothLinksUsable(ClothModel *model)
+{
+    int i;
+
+    if (!PC_BOSSES && !PC_COSTUMES) {
+        return 1;
+    }
+    if (model->links == 0 || model->points == 0 || model->linkCount <= 0) {
+        return 0;
+    }
+    for (i = 0; i < model->linkCount; i++) {
+        if ((unsigned int)model->links[i].endpoints.indices.from >= (unsigned int)model->pointCount ||
+            model->links[i].endpoints.indices.to >= model->pointCount) {
+            return 0;
+        }
+    }
+    return 1;
+}
+#endif
 
 void ClearClothModels(void)
 {
@@ -887,6 +911,11 @@ void SolveFighterClothLinks(ClothModel *model)
     unsigned char unused[8]; /* not used */
     int distance;
 
+#ifdef TARGET_PC
+    if (!ClothLinksUsable(model)) {
+        return;
+    }
+#endif
     forceOut = CLOTH_SCRATCH->linkForces;
     remaining = model->linkCount - 1;
     link = model->links;

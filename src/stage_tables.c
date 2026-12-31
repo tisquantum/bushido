@@ -7,6 +7,8 @@
 #include "stage_id.h"
 #ifdef TARGET_PC
 #include "pc_rules.h"
+#include "game_state.h"
+#include "globals.h"
 #endif
 
 /* { stageA, stageB, width, depth, { sourceAnchor, destAnchor } } */
@@ -235,13 +237,31 @@ static WorldVector gStageSpawnPositions[STAGE_COUNT][STAGE_SPAWN_PAIR_COUNT][2] 
 WorldVector *GetStageSpawnTable(void)
 {
 #ifdef TARGET_PC
-    if (PC_EXTRAS) {
+    if (PC_EXTRAS || PC_ARENAS) {
         /* Stage 18's are all zero on the disc (no mode reaches it): the two at either side of its middle, as
          * Yagura Point's first pair, each pair one way round or the other. */
         int pair;
         for (pair = 0; pair < STAGE_SPAWN_PAIR_COUNT; pair++) {
             gStageSpawnPositions[18][pair][pair & 1].x = -2000;
             gStageSpawnPositions[18][pair][!(pair & 1)].x = 2000;
+        }
+    }
+    {
+        /* The dojo and the Warrior's Dwelling as arenas of VS mode: the dojo's fighters stand where Slash mode's
+         * do, and the dwelling's never at its far corners. Anywhere else, the disc's own. */
+        int arenas = PC_ARENAS && gPlayMode == PLAY_MODE_VS && gPovModeEnabled == 0;
+        int pair;
+        for (pair = 0; pair < STAGE_SPAWN_PAIR_COUNT; pair++) {
+            gStageSpawnPositions[STAGE_ID_SLASH][pair][0].x = arenas ? 0 : -2000;
+            gStageSpawnPositions[STAGE_ID_SLASH][pair][1].x = arenas ? 0 : 2000;
+            gStageSpawnPositions[STAGE_ID_SLASH][pair][1].z = arenas ? 5000 : 0;
+        }
+        for (pair = 0; pair < 2; pair++) {
+            WorldVector *spawns = gStageSpawnPositions[STAGE_ID_WARRIORS_DWELLING][pair];
+            spawns[pair].x = arenas ? -6300 : -41700;
+            spawns[pair].z = arenas ? 6300 : -22300;
+            spawns[1 - pair].x = arenas ? -16100 : 22500;
+            spawns[1 - pair].z = arenas ? 9600 : 28800;
         }
     }
 #endif

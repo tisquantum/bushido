@@ -8,6 +8,11 @@
 #include "voice_state.h"
 #include "sound.h"
 #include "stage_id.h"
+#ifdef TARGET_PC
+#include "game_state.h"
+#include "globals.h"
+#include "pc_rules.h"
+#endif
 
 #define SOUND_FILE_FIGHTER_BASE        45
 #define SOUND_FILE_LINK_LOBBY          63
@@ -187,6 +192,20 @@ static unsigned char gStageAmbientSoundFile[STAGE_COUNT] = {
     18, SOUND_AMBIENT_FILE_NONE, 19, 20, SOUND_AMBIENT_FILE_NONE, 21, 22,
 };
 
+#ifdef TARGET_PC
+/* The Warrior's Dwelling as an arena of VS mode (PC_ARENAS) has no ambient sound of its own. */
+static int StageAmbientSoundFile(int stageId)
+{
+    if (PC_ARENAS && stageId == STAGE_ID_WARRIORS_DWELLING && gPlayMode == PLAY_MODE_VS && gPovModeEnabled == 0) {
+        return SOUND_AMBIENT_FILE_NONE;
+    }
+    return gStageAmbientSoundFile[stageId];
+}
+#define STAGE_AMBIENT_SOUND_FILE(stageId) StageAmbientSoundFile(stageId)
+#else
+#define STAGE_AMBIENT_SOUND_FILE(stageId) gStageAmbientSoundFile[stageId]
+#endif
+
 int TickSoundVoiceCooldowns(void)
 {
     short voice;
@@ -256,7 +275,7 @@ int RequestSoundBankLoad(SoundLoadRequest *request)
             return 1;
         case SOUND_LOAD_STAGE_AMBIENT:
         case SOUND_LOAD_STAGE_AMBIENT_RELOAD:
-            file = gStageAmbientSoundFile[request->stageId];
+            file = STAGE_AMBIENT_SOUND_FILE(request->stageId);
             if (file == SOUND_AMBIENT_FILE_NONE) {
                 return -1;
             }
@@ -425,7 +444,7 @@ int CommitSoundBankLoad(SoundLoadRequest *request)
     unsigned int *end;
     int ambientStartWords;
 
-    if (gStageAmbientSoundFile[request->stageId] == SOUND_AMBIENT_FILE_NONE &&
+    if (STAGE_AMBIENT_SOUND_FILE(request->stageId) == SOUND_AMBIENT_FILE_NONE &&
         request->mode == SOUND_LOAD_STAGE_AMBIENT_RELOAD) {
         return gSoundHeaderWorkWords * 4;
     }

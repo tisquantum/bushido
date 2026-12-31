@@ -7,6 +7,9 @@
 #include <libetc.h>
 #include <libsnd.h>
 #include "cd.h"
+#ifdef TARGET_PC
+#include "pc_rules.h"
+#endif
 #include "globals.h"
 #include "link.h"
 #include "combat_state.h"
@@ -1478,6 +1481,16 @@ CdFileEntry gCdFileTable[CD_FILE_TABLE_COUNT] = {
 #endif
 };
 
+#ifdef TARGET_PC
+int CdFileReadAtOnce(int handle, void *buffer)
+{
+    CdFileEntry *file = &gCdFileTable[(short)handle];
+
+    return CdReadSectorsAtOnce(CdPosToInt(&file->location), (file->size + CD_SECTOR_SIZE - 1) / CD_SECTOR_SIZE,
+                               buffer);
+}
+#endif
+
 int StartCdFileRead(int handle, void *buffer)
 {
     CdFileEntry *file;
@@ -1486,6 +1499,11 @@ int StartCdFileRead(int handle, void *buffer)
     if (gCdDrive.stream.state != CD_STREAM_IDLE)
         return 0;
 
+#ifdef TARGET_PC
+    if (PC_FAST_LOADING && CdFileReadAtOnce(handle, buffer)) {
+        return 1; /* and the drive is still idle: whoever waits for it goes straight on */
+    }
+#endif
     file = &gCdFileTable[(short)handle];
     gCdDrive.stream.handle = handle;
     gCdDrive.stream.startLoc = &file->location;

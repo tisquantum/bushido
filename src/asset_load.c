@@ -168,6 +168,10 @@ int ReadCdFileSync(int fileId, void *dest)
     return WaitCdIdle();
 }
 
+#ifdef TARGET_PC
+int gCharacterFilesAtOnce;
+#endif
+
 void LoadCharacterFile(int resourceId, void *dest)
 {
     const void *source;
@@ -177,6 +181,10 @@ void LoadCharacterFile(int resourceId, void *dest)
         source = GetCachedResourceBase(resourceId);
         byteCount = GetCachedResourceSize(resourceId);
         CopyWordsFast(source, dest, byteCount);
+#ifdef TARGET_PC
+    } else if (gCharacterFilesAtOnce && CdFileReadAtOnce(resourceId, dest)) {
+        return;
+#endif
     } else {
         ReadCdFileSync(resourceId, dest);
     }

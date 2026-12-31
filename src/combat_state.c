@@ -12,6 +12,7 @@
 #ifdef TARGET_PC
 #include "pc_gameui.h"
 #include "pc_hill.h"
+#include "pc_rules.h"
 #endif
 #include "pad.h"
 #include "stage_ambient_sound.h"
@@ -126,6 +127,11 @@ void LoadCombatSoundBanks(void)
     WaitCdIdle();
     request.cdBuffer = DYNAMIC_LOAD_BUFFER;
     request.headerWork = gSoundVabHeaderWork;
+#ifdef TARGET_PC
+    if (PC_ARENAS && gCurrentStageId == STAGE_ID_SLASH && gPlayMode == PLAY_MODE_VS) {
+        InitSoundSystem(-1); /* the dojo as an arena of VS mode: an ordinary bout's sounds, not Slash mode's */
+    } else
+#endif
     InitSoundSystem(gCurrentStageId);
 
     request.mode = SOUND_LOAD_WEAPON_PAIR;
@@ -723,6 +729,12 @@ static void StartCombatBgm(void)
         if (gPovModeEnabled == 1)
             break;
         EnableCdSpuAudio();
+#ifdef TARGET_PC
+        if (PC_ARENAS && gCurrentStageId == STAGE_ID_SLASH) {
+            StartXaTrack(XA_TRACK_SLASH_BGM);
+            break;
+        }
+#endif
         StartXaTrack((gCombatRoundCounter & 1) ? XA_TRACK_VS_BGM_A : XA_TRACK_VS_BGM_B);
         break;
 

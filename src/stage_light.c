@@ -12,6 +12,11 @@
 #include "scene_node.h"
 #include "scene_light.h"
 #include "tim.h"
+#ifdef TARGET_PC
+#include "game_state.h"
+#include "stage_id.h"
+#include "pc_rules.h"
+#endif
 
 static SceneLightPreset gStageLightPresetsNight[STAGE_LIGHT_PRESET_COUNT][STAGE_LIGHT_TARGET_COUNT] = {
     {
@@ -213,6 +218,11 @@ void ApplyStageLighting(int scene)
     } else {
         clearRgb = 0;
     }
+#ifdef TARGET_PC
+    if (PC_ARENAS && scene == STAGE_ID_SLASH && gPlayMode == PLAY_MODE_VS) {
+        clearRgb = 0x9d9d9d; /* the dojo in VS is seen from its open end: not a black sky */
+    }
+#endif
     SetStageClearAndFogColor(clearRgb);
 }
 
