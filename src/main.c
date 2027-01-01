@@ -278,6 +278,9 @@ int main(void)
 #endif
     InitSystem();
 #ifndef VERSION_JP
+#ifdef TARGET_PC
+    if (!PcSkipTitles())
+#endif
     PlayBootSplashScreen();
 #endif
     VSyncCallback(RumbleVSyncCallback);

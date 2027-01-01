@@ -14,6 +14,9 @@
 #include "globals.h"
 #include "main.h"
 #include "memcard.h"
+#ifdef TARGET_PC
+#include "pc_gameui.h"
+#endif
 #include "memcard_io.h"
 #include "menu_state.h"
 #include "menu_ui.h"
@@ -500,6 +503,12 @@ void UpdateBootAutoLoadState(void)
     case MEMORY_CARD_STATUS_FORMATTING:
         break;
     default:
+#ifdef TARGET_PC
+        if (PcSkipTitles()) {
+            gGameState = GAME_STATE_INIT_MAIN_MENU;
+            break;
+        }
+#endif
         gGameState = GAME_STATE_INIT_OPENING;
         break;
     }

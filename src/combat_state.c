@@ -1362,19 +1362,46 @@ void UpdateSceneCameraAndWind(void)
 }
 
 #ifdef TARGET_PC
-/* The pause menu: Resume, Character Select (where the mode has one) and Main Menu. The console's pause is only
+/* The pause menu: Resume, Move List, Character Select (where the mode has one) and Main Menu. The console's pause is only
  * the word, left with start, or start and select with the shoulder buttons held to quit. Not in Link mode or an
  * online match, which pause as the console did. */
-enum { PAUSE_ROW_RESUME, PAUSE_ROW_CHARACTER_SELECT, PAUSE_ROW_MAIN_MENU, PAUSE_ROW_COUNT };
+enum { PAUSE_ROW_RESUME, PAUSE_ROW_MOVE_LIST, PAUSE_ROW_CHARACTER_SELECT, PAUSE_ROW_MAIN_MENU, PAUSE_ROW_COUNT };
 enum { PAUSE_STAY, PAUSE_RESUME, PAUSE_LEAVE };
-static const char *const sPauseRowLabels[PAUSE_ROW_COUNT] = {"Resume", "Character Select", "Main Menu"};
+static const char *const sPauseRowLabels[PAUSE_ROW_COUNT] = {"Resume", "Move List", "Character Select", "Main Menu"};
 static short sPauseCursor;
+static short sMoveListOpen, sMoveListStance, sMoveListScroll, sMoveListViewer;
 
 int NetplayOnlineSimulation(void);
 
 static int PauseMenuWanted(void)
 {
     return gPlayMode != PLAY_MODE_LINK && !NetplayOnlineSimulation();
+}
+
+/* The move list, until it is backed out of: left and right change the stance, up and down scroll. */
+static void UpdateMoveList(void)
+{
+    unsigned int pressed = gPadState.pressed;
+    int scrollMax;
+
+    if (pressed & BOTH_PADS_CANCEL) {
+        sMoveListOpen = 0;
+        PcMoveListClose();
+        QueueSoundEffect(SOUND_COMBAT_PAUSE, SOUND_MAX_VOLUME, SOUND_MAX_VOLUME);
+        return;
+    }
+    if (pressed & BOTH_PADS(PADLleft | PADLright)) {
+        sMoveListStance = (sMoveListStance + (pressed & BOTH_PADS(PADLright) ? 1 : 2)) % 3;
+        sMoveListScroll = 0;
+        QueueSoundEffect(SOUND_COMBAT_PAUSE, SOUND_MAX_VOLUME, SOUND_MAX_VOLUME);
+    }
+    if (pressed & BOTH_PADS(PADLdown))
+        sMoveListScroll++;
+    if ((pressed & BOTH_PADS(PADLup)) && sMoveListScroll > 0)
+        sMoveListScroll--;
+    scrollMax = PcMoveList(sMoveListStance, sMoveListScroll, sMoveListViewer);
+    if (sMoveListScroll > scrollMax)
+        sMoveListScroll = scrollMax;
 }
 
 static int UpdatePauseMenu(void)
@@ -1384,7 +1411,12 @@ static int UpdatePauseMenu(void)
     int count = 0, i;
     unsigned int pressed = gPadState.pressed;
 
+    if (sMoveListOpen) {
+        UpdateMoveList();
+        return PAUSE_STAY;
+    }
     rows[count++] = PAUSE_ROW_RESUME;
+    rows[count++] = PAUSE_ROW_MOVE_LIST;
     if (gPlayMode == PLAY_MODE_VS || gPlayMode == PLAY_MODE_PRACTICE || gPlayMode == PLAY_MODE_SLASH)
         rows[count++] = PAUSE_ROW_CHARACTER_SELECT;
     rows[count++] = PAUSE_ROW_MAIN_MENU;
@@ -1412,6 +1444,15 @@ static int UpdatePauseMenu(void)
         switch (rows[sPauseCursor]) {
         case PAUSE_ROW_RESUME:
             return PAUSE_RESUME;
+        case PAUSE_ROW_MOVE_LIST:
+            sMoveListOpen = 1;
+            sMoveListViewer = (pressed & MENU_CONFIRM) ? 0 : 1;
+            sMoveListStance = gFighters[sMoveListViewer].animInfo->flags & ANIM_FLAG_STANCE_MASK;
+            if (sMoveListStance > 2)
+                sMoveListStance = 1;
+            sMoveListScroll = 0;
+            QueueSoundEffect(SOUND_COMBAT_PAUSE, SOUND_MAX_VOLUME, SOUND_MAX_VOLUME);
+            break;
         case PAUSE_ROW_CHARACTER_SELECT:
             gCombatPaused = 0;
             StopAndWaitCdIdle();
@@ -1496,6 +1537,7 @@ void UpdateCombatState(void)
         gCombatPaused = 1;
 #ifdef TARGET_PC
         sPauseCursor = 0;
+        sMoveListOpen = 0;
 #endif
         gDisplayPresentEnabled = 0;
         StopCombatRumbleAndAudio();
